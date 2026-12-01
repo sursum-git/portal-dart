@@ -234,7 +234,7 @@ return static function (SuiteCore $suite): void {
 
         igual(
             [true, false, true, true],
-            array_map(static fn (ContatoCliente $registro): bool => $registro->ehPrincipal($fiscal->id), $resultado),
+            array_map(static fn (ContatoCliente $registro): bool => $registro->tipos[0]['principal'], $resultado),
         );
     });
 
@@ -297,5 +297,19 @@ return static function (SuiteCore $suite): void {
             lanca(InvalidArgumentException::class, static fn () => (new ServicoContatosCliente())->substituir($anterior, $novo));
             igual($troca, $anterior->fimEm);
         }
+    });
+
+    $suite->adicionar('Contato principal sem data respeita a promoção futura de um contato já vigente', static function () use ($contato, $uuid, $fiscal, $associar): void {
+        $agora = new DateTimeImmutable();
+        $inicio = $agora->modify('-1 year');
+        $troca = $agora->modify('+1 year');
+        $a = $contato(['inicioEm' => $inicio]);
+        $b = $contato(['id' => $uuid(4), 'inicioEm' => $inicio, 'tipos' => [$associar($fiscal)]]);
+        [$a, $b] = (new ServicoContatosCliente())->definirPrincipal([$a, $b], $b->id, $fiscal->id, $troca);
+
+        $antes = $troca->modify('-1 microsecond');
+        igual([true, false], [$a->ehPrincipal($fiscal->id, $antes), $b->ehPrincipal($fiscal->id, $antes)]);
+        igual([false, true], [$a->ehPrincipal($fiscal->id, $troca), $b->ehPrincipal($fiscal->id, $troca)]);
+        igual([true, false], [$a->ehPrincipal($fiscal->id), $b->ehPrincipal($fiscal->id)], 'A deve continuar principal até a promoção de B.');
     });
 };

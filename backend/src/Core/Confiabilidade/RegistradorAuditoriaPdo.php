@@ -15,6 +15,41 @@ final readonly class RegistradorAuditoriaPdo
         $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     }
 
+    public function usaConexao(PDO $pdo): bool
+    {
+        return $this->pdo === $pdo;
+    }
+
+    public function ultimaVersao(string $contratanteId, string $tipo, string $registroId): int
+    {
+        $consulta = $this->pdo->prepare(
+            'SELECT max(versao_nova) FROM auditoria_alteracao WHERE contratante_id = ? AND tipo = ? AND registro_id = ?',
+        );
+        $consulta->execute([$contratanteId, $tipo, $registroId]);
+
+        return (int) $consulta->fetchColumn();
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function historico(string $contratanteId, string $tipo, string $registroId): array
+    {
+        $consulta = $this->pdo->prepare(
+            'SELECT versao_anterior, versao_nova, antes, depois, usuario_id, programa, correlacao,
+                    origem, ip, sistema_operacional, equipamento, ocorrido_em
+               FROM auditoria_alteracao
+              WHERE contratante_id = ? AND tipo = ? AND registro_id = ?
+              ORDER BY versao_nova, ocorrido_em, id',
+        );
+        $consulta->execute([$contratanteId, $tipo, $registroId]);
+        $linhas = $consulta->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($linhas as &$linha) {
+            $linha['antes'] = json_decode($linha['antes'], true, flags: JSON_THROW_ON_ERROR);
+            $linha['depois'] = json_decode($linha['depois'], true, flags: JSON_THROW_ON_ERROR);
+        }
+
+        return $linhas;
+    }
+
     /**
      * @param array<string, mixed> $antes
      * @param array<string, mixed> $depois
