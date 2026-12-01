@@ -258,4 +258,56 @@ return static function (SuiteCore $suite): void {
             }
         });
     });
+    $suite->adicionar('Correção de filho ausente ou de outro cadastro tem o mesmo 404', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            [, $id] = cenarioServicoCliente($banco, $ids);
+            $outro = prepararPersistenciaCliente($banco, 'Filho');
+            [, $idOutro] = cenarioServicoCliente($banco, $outro);
+            $http = prepararControladorHttpCliente($banco, $ids, ['alterar']);
+            $alheio = prepararControladorHttpCliente($banco, $outro, ['alterar']);
+            $filho = uuidPersistenciaCliente($banco);
+            $resposta = chamarApiRevisao($banco, $alheio, 'POST', '/' . $idOutro . '/contatos', ['id' => $filho,
+                'versao' => 1, 'unidadeId' => $outro['unidade'], 'meio' => 'email', 'valor' => 'a@example.test'],
+                ['Idempotency-Key' => uuidPersistenciaCliente($banco)]);
+            igual(201, $resposta->status);
+            $correlacao = uuidPersistenciaCliente($banco);
+            $corrigir = fn (string $registro) => chamarApiRevisao($banco, $http, 'PATCH', '/' . $id . '/contatos/' . $registro,
+                ['unidadeId' => $ids['unidade'], 'versao' => 1, 'valor' => 'b@example.test'],
+                ['Idempotency-Key' => uuidPersistenciaCliente($banco)], $correlacao);
+            $ausente = $corrigir(uuidPersistenciaCliente($banco));
+            $estrangeiro = $corrigir($filho);
+            igual(404, $ausente->status);
+            igual(404, $estrangeiro->status);
+            igual($ausente->corpo, $estrangeiro->corpo);
+            igual(1, count(historicoPersistenciaCliente($banco, $id)));
+        });
+    });
+
+    $suite->adicionar('Duas requisições concorrentes com chaves distintas preservam o 409 de versão', static function (): void {
+        testarClienteEmDuasConexoes(static function (PDO $banco, PDO $outra, array $ids): void {
+            [, $id] = cenarioServicoCliente($banco, $ids);
+            $primeiro = prepararControladorHttpCliente($banco, $ids, ['alterar']);
+            $segundo = prepararControladorHttpCliente($outra, $ids, ['alterar']);
+            $dados = ['versao' => 1, 'unidadeId' => $ids['unidade']];
+            $rota = '/' . $id;
+            $intercalada = null;
+            $ocorreu = false;
+            $banco->setAttribute(PDO::ATTR_STATEMENT_CLASS, [LeituraIntercaladaCliente::class, [
+                static function (string $sql) use (&$ocorreu, &$intercalada, $outra, $segundo, $rota, $dados): void {
+                    if ($ocorreu || !str_contains($sql, 'AS unidades,') || !str_contains($sql, 'FROM cliente c')) { return; }
+                    $ocorreu = true;
+                    $intercalada = chamarApiRevisao($outra, $segundo, 'PATCH', $rota, $dados + ['codigoErpPadrao' => 'B'],
+                        ['Idempotency-Key' => uuidPersistenciaCliente($outra)]);
+                },
+            ]]);
+            $resultado = chamarApiRevisao($banco, $primeiro, 'PATCH', $rota, $dados + ['codigoErpPadrao' => 'A'],
+                ['Idempotency-Key' => uuidPersistenciaCliente($banco)]);
+            igual(200, $intercalada?->status);
+            igual(409, $resultado->status);
+            igual('conflito_versao', $resultado->corpo['codigo']);
+            igual(2, count(historicoPersistenciaCliente($outra, $id)));
+        });
+    });
+
 };

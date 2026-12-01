@@ -146,6 +146,11 @@ try {
     );
     $executar(
         $pdo,
+        'DELETE FROM cliente_contato WHERE contratante_id = :contratante AND cliente_id = :cliente',
+        ['contratante' => $ids['contratanteId'], 'cliente' => $ids['clienteId']],
+    );
+    $executar(
+        $pdo,
         'DELETE FROM cliente_unidade
           WHERE contratante_id = :contratante AND cliente_id = :cliente',
         ['contratante' => $ids['contratanteId'], 'cliente' => $ids['clienteId']],

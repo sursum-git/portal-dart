@@ -151,6 +151,16 @@ try {
                 @('/api/clientes', 'post', '400', $invalida.Content),
                 @('/api/clientes/{id}', 'patch', '409', $repeticao.Content)
             )
+            $rotaContatos = "$urlCliente/contatos"
+            $cabecalhos['Idempotency-Key'] = [Guid]::NewGuid().ToString()
+            $dadosContato = @{ unidadeId = $preparacao.unidadeId; versao = 2; meio = 'email'; valor = 'smoke@example.test'; finalidades = @{} }
+            $formaInvalida = Invoke-WebRequest -Uri $rotaContatos -Method Post -Headers $cabecalhos -ContentType 'application/json' -Body ($dadosContato | ConvertTo-Json) -SkipHttpErrorCheck
+            Exigir ($formaInvalida.StatusCode -eq 422) 'O HTTP aceitou um objeto onde finalidades exige uma lista.'
+            $dadosContato.finalidades = @()
+            $comContato = Invoke-WebRequest -Uri $rotaContatos -Method Post -Headers $cabecalhos -ContentType 'application/json' -Body ($dadosContato | ConvertTo-Json)
+            $amostras += ,@('/api/clientes/{id}/contatos', 'post', '201', $comContato.Content)
+            $reenvioContato = Invoke-WebRequest -Uri $rotaContatos -Method Post -Headers $cabecalhos -ContentType 'application/json' -Body ($dadosContato | ConvertTo-Json)
+            Exigir ($reenvioContato.Content -ceq $comContato.Content) 'O reenvio duplicou o contato.'
             foreach ($colecao in @('unidades', 'documentos', 'enderecos', 'contatos')) {
                 $filhos = Invoke-WebRequest -Uri "$urlCliente/${colecao}?unidadeId=$consultaUnidade" -Headers $cabecalhos
                 $amostras += ,@("/api/clientes/{id}/$colecao", 'get', '200', $filhos.Content)
