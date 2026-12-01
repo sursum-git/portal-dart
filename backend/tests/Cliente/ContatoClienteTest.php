@@ -147,6 +147,23 @@ return static function (SuiteCore $suite): void {
         lanca(InvalidArgumentException::class, static fn () => $servico->destinatarios([], $fiscal->id, true));
     });
 
+    $suite->adicionar('A seleção de destinatários muda exatamente no instante da substituição', static function () use ($uuid, $contato, $troca, $fiscal): void {
+        $servico = new ServicoContatosCliente();
+        $novo = $contato(['id' => $uuid(4), 'inicioEm' => $troca]);
+        $contatos = $servico->substituir($contato(), $novo);
+        [$encerrado, $sucessor] = $contatos;
+        $antesDaTroca = $troca->modify('-1 microsecond');
+
+        igual(
+            [$encerrado->id],
+            array_column($servico->destinatarios($contatos, $fiscal->id, false, $antesDaTroca), 'id'),
+        );
+        igual(
+            [$sucessor->id],
+            array_column($servico->destinatarios($contatos, $fiscal->id, true, $troca), 'id'),
+        );
+    });
+
     $suite->adicionar('Definir principal altera só a finalidade escolhida e preserva os aplicativos', static function () use ($uuid, $contato, $associar, $fiscal, $comercial, $email, $whatsapp): void {
         $primeiro = $contato([
             'tipos' => [$associar($fiscal, true), $associar($comercial, true)],
@@ -180,6 +197,45 @@ return static function (SuiteCore $suite): void {
         lanca(InvalidArgumentException::class, static fn () => $servico->definirPrincipal([$fiscalContato, $clienteAlheio], $fiscalContato->id, $fiscal->id));
         lanca(InvalidArgumentException::class, static fn () => $servico->definirPrincipal([$fiscalContato, $contratanteAlheio], $fiscalContato->id, $fiscal->id));
         lanca(InvalidArgumentException::class, static fn () => $servico->definirPrincipal([$fiscalContato, $fiscalContato], $fiscalContato->id, $fiscal->id));
+    });
+
+    foreach ([
+        'encerrado' => ['fimEm' => $troca],
+        'futuro' => ['inicioEm' => $fim],
+    ] as $situacao => $vigencia) {
+        $suite->adicionar("Definir principal recusa alvo {$situacao} no instante informado", static function () use ($contato, $troca, $fiscal, $vigencia): void {
+            $alvo = $contato($vigencia);
+            $servico = new ServicoContatosCliente();
+
+            lanca(
+                InvalidArgumentException::class,
+                static fn () => $servico->definirPrincipal([$alvo], $alvo->id, $fiscal->id, $troca),
+            );
+        });
+    }
+
+    $suite->adicionar('Definir principal preserva os indicadores de contatos encerrados e futuros', static function () use ($uuid, $contato, $associar, $troca, $fim, $fiscal): void {
+        $encerrado = $contato(['fimEm' => $troca]);
+        $principalAtual = $contato(['id' => $uuid(4)]);
+        $novoPrincipal = $contato([
+            'id' => $uuid(5),
+            'inicioEm' => $troca,
+            'tipos' => [$associar($fiscal)],
+        ]);
+        $futuro = $contato(['id' => $uuid(6), 'inicioEm' => $fim]);
+        $servico = new ServicoContatosCliente();
+
+        $resultado = $servico->definirPrincipal(
+            [$encerrado, $principalAtual, $novoPrincipal, $futuro],
+            $novoPrincipal->id,
+            $fiscal->id,
+            $troca,
+        );
+
+        igual(
+            [true, false, true, true],
+            array_map(static fn (ContatoCliente $registro): bool => $registro->ehPrincipal($fiscal->id), $resultado),
+        );
     });
 
     $suite->adicionar('REG-CLI-029: correção mantém identidade, vigência e associações', static function () use ($contato, $fim, $fiscal, $email): void {
