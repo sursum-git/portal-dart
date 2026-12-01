@@ -15,6 +15,7 @@ final readonly class ComandoCriarCliente
         public string $nomeAbreviado,
         public string $razaoSocial,
         public SituacaoCliente $situacaoInicial,
+        public ?string $codigoErpPadrao = null,
     ) {
     }
 }

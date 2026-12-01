@@ -10,6 +10,7 @@ use Portal\Comercial\Cliente\Dominio\ClienteUnidade;
 use Portal\Comercial\Cliente\Dominio\ContatoCliente;
 use Portal\Comercial\Cliente\Dominio\DocumentoCliente;
 use Portal\Comercial\Cliente\Dominio\EnderecoCliente;
+use Portal\Comercial\Cliente\Dominio\FiltroClientes;
 use Portal\Comercial\Cliente\Dominio\RepositorioClientes;
 use Portal\Comercial\Cliente\Dominio\SituacaoCliente;
 use Portal\Core\Confiabilidade\ConflitoVersao;
@@ -52,6 +53,7 @@ final readonly class ServicoClientes
                 $comando->razaoSocial,
                 $comando->situacaoInicial,
             );
+            $cliente->alterarCodigoErpPadrao($comando->codigoErpPadrao);
             $this->repositorio->salvar($cliente);
             $this->auditoria->registrar(
                 $contexto,
@@ -68,7 +70,7 @@ final readonly class ServicoClientes
         });
     }
 
-    public function consultar(ContextoAcesso $contexto, string $clienteId, string $unidadeId): Cliente
+    public function autorizarConsulta(ContextoAcesso $contexto, string $unidadeId): void
     {
         $this->autorizador->exigir(
             $contexto,
@@ -77,6 +79,22 @@ final readonly class ServicoClientes
             $contexto->contratanteId,
             $unidadeId,
         );
+    }
+
+    /** @return list<Cliente> */
+    public function listar(ContextoAcesso $contexto, string $unidadeId, FiltroClientes $filtro): array
+    {
+        if (strcasecmp($contexto->contratanteId, $filtro->contratanteId) !== 0) {
+            throw new \Portal\Core\Seguranca\AcessoNegado('Operação não autorizada.');
+        }
+        $this->autorizarConsulta($contexto, $unidadeId);
+
+        return $this->repositorio->buscar($filtro);
+    }
+
+    public function consultar(ContextoAcesso $contexto, string $clienteId, string $unidadeId): Cliente
+    {
+        $this->autorizarConsulta($contexto, $unidadeId);
 
         return $this->repositorio->obter($contexto->contratanteId, $clienteId);
     }
