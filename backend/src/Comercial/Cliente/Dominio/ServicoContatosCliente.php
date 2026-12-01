@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Portal\Comercial\Cliente\Dominio;
 
+use DateTimeImmutable;
 use InvalidArgumentException;
 
 final class ServicoContatosCliente
@@ -12,13 +13,18 @@ final class ServicoContatosCliente
      * @param list<ContatoCliente> $contatos
      * @return list<ContatoCliente>
      */
-    public function destinatarios(array $contatos, string $tipoContatoId, bool $somentePrincipal = false): array
-    {
+    public function destinatarios(
+        array $contatos,
+        string $tipoContatoId,
+        bool $somentePrincipal = false,
+        ?DateTimeImmutable $momento = null,
+    ): array {
+        $momento ??= new DateTimeImmutable();
         $this->validarGrupo($contatos);
         $destinatarios = array_values(array_filter(
             $contatos,
             static fn (ContatoCliente $contato): bool =>
-                $contato->vigenteEm() && $contato->possuiTipo($tipoContatoId),
+                $contato->vigenteEm($momento) && $contato->possuiTipo($tipoContatoId),
         ));
 
         if (!$somentePrincipal) {
@@ -40,14 +46,22 @@ final class ServicoContatosCliente
      * @param list<ContatoCliente> $contatos
      * @return list<ContatoCliente>
      */
-    public function definirPrincipal(array $contatos, string $contatoId, string $tipoContatoId): array
-    {
+    public function definirPrincipal(
+        array $contatos,
+        string $contatoId,
+        string $tipoContatoId,
+        ?DateTimeImmutable $momento = null,
+    ): array {
+        $momento ??= new DateTimeImmutable();
         $this->validarGrupo($contatos);
         $alvoEncontrado = false;
         foreach ($contatos as $contato) {
             if (strcasecmp($contato->id, $contatoId) === 0) {
                 if (!$contato->possuiTipo($tipoContatoId)) {
                     throw new InvalidArgumentException('O contato principal deve possuir a finalidade informada.');
+                }
+                if (!$contato->vigenteEm($momento)) {
+                    throw new InvalidArgumentException('O contato principal deve estar vigente no momento informado.');
                 }
                 $alvoEncontrado = true;
             }
@@ -57,7 +71,7 @@ final class ServicoContatosCliente
         }
 
         foreach ($contatos as $indice => $contato) {
-            if ($contato->possuiTipo($tipoContatoId)) {
+            if ($contato->vigenteEm($momento) && $contato->possuiTipo($tipoContatoId)) {
                 $contatos[$indice] = $contato->comPrincipal(
                     $tipoContatoId,
                     strcasecmp($contato->id, $contatoId) === 0,
