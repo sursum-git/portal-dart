@@ -25,17 +25,21 @@ final class Cliente
         string $unidadeOrigemId,
         string $nomeAbreviado,
         string $razaoSocial,
+        SituacaoCliente $situacaoInicial,
     ): self {
         self::validarUuid($id, 'Cliente');
         self::validarUuid($contratanteId, 'contratante');
         self::validarUuid($unidadeOrigemId, 'unidade de origem');
+        if ($situacaoInicial->comportamento() !== SituacaoCliente::COMPORTAMENTO_ATIVO) {
+            throw new \InvalidArgumentException('Criação normal de Cliente exige situação com comportamento ativo.');
+        }
 
         $cliente = new self(
             $id,
             $contratanteId,
             self::textoObrigatorio($nomeAbreviado, 'Nome abreviado'),
             self::textoObrigatorio($razaoSocial, 'Razão social'),
-            SituacaoCliente::ativo(),
+            $situacaoInicial,
         );
         $cliente->habilitarUnidade(ClienteUnidade::habilitar($contratanteId, $id, $unidadeOrigemId));
 
@@ -48,17 +52,23 @@ final class Cliente
         string $unidadeOrigemId,
         ?string $nomeAbreviado = null,
         ?string $razaoSocial = null,
+        ?SituacaoCliente $situacaoIncompleta = null,
     ): self {
         self::validarUuid($id, 'Cliente');
         self::validarUuid($contratanteId, 'contratante');
         self::validarUuid($unidadeOrigemId, 'unidade de origem');
+        if ($situacaoIncompleta === null
+            || $situacaoIncompleta->comportamento() !== SituacaoCliente::COMPORTAMENTO_INCOMPLETO
+        ) {
+            throw new \InvalidArgumentException('Recepção parcial de Cliente exige situação com comportamento incompleto.');
+        }
 
         $cliente = new self(
             $id,
             $contratanteId,
             self::textoOpcional($nomeAbreviado),
             self::textoOpcional($razaoSocial),
-            SituacaoCliente::incompleto(),
+            $situacaoIncompleta,
         );
         $cliente->habilitarUnidade(ClienteUnidade::habilitar($contratanteId, $id, $unidadeOrigemId));
 
