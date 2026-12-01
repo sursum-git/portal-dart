@@ -204,6 +204,8 @@ Se nenhum digest coincide e a ordem histórica das propriedades pode explicar a 
 
 Os testes em `RevisaoApiClientesTest.php` aplicam o SQL integral da 015 ao esquema 014 e reaplicam a migração sobre o recibo promovido. Conferem corpo, cabeçalhos, versão e as contagens de cadastros, auditorias e recibos. A [execução RED #83](https://github.com/sursum-git/portal-dart/actions/runs/46720958774) confirmou as duas falhas esperadas, com 175 aprovações em 177 testes PHP próprios.
 
+O commit de produção `c614001` passou na [execução GREEN #84](https://github.com/sursum-git/portal-dart/actions/runs/46721639942) com 223/223 casos JUnit, zero falhas e zero ignorados. Os 220 casos anteriores e os três da rodada passaram, incluindo a promoção do recibo R2, a conservação do recibo R1 ambíguo e a recusa da ordem inconclusiva. [Relatórios JUnit](https://github.com/sursum-git/portal-dart/actions/runs/46721639942/artifacts/15527049430)
+
 ## Próximo passo
 
 Implementar inbox idempotente, combinação e conflito por campo na Task 3 do Bloco B; a validação humana visual do Bloco A continua pendente.
