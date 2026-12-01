@@ -9,6 +9,7 @@ use Portal\Comercial\Cliente\Dominio\ContatoCliente;
 use Portal\Comercial\Cliente\Dominio\SituacaoCliente;
 use Portal\Comercial\Cliente\Dominio\TipoContato;
 use Portal\Comercial\Cliente\Infraestrutura\RepositorioClientesPdo;
+use Portal\Core\Confiabilidade\ConflitoVersao;
 use Portal\Core\Confiabilidade\MetadadosOperacao;
 use Portal\Core\Confiabilidade\RegistradorAuditoriaPdo;
 use Portal\Core\Seguranca\AcessoNegado;
