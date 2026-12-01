@@ -19,7 +19,9 @@ void main() {
   final clienteHttp = http.Client();
   final baseLocal = criarBaseLocalClientes();
   final fila = FilaOperacoesOffline(
-    armazenamento: baseLocal is ArmazenamentoOperacoesOffline ? baseLocal : null,
+    armazenamento: baseLocal is ArmazenamentoOperacoesOffline
+        ? baseLocal as ArmazenamentoOperacoesOffline
+        : null,
   );
   final controlador = ControladorClientes(
     RepositorioClientes(
