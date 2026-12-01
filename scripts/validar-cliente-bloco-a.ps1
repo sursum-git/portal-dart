@@ -129,6 +129,31 @@ try {
         $conflitoForma = Invoke-WebRequest -Uri $urlClientes -Method Post -Headers $cabecalhos -ContentType 'application/json' -Body $formaDistinta -SkipHttpErrorCheck
         Exigir ($conflitoForma.StatusCode -eq 409 -and ($conflitoForma.Content | ConvertFrom-Json).codigo -eq 'conflito_idempotencia') 'O recibo confundiu um objeto vazio com uma lista.'
 
+        # Reconstitui o digest da R1 para a criação real. A R1 ordenava a raiz,
+        # reduzia o primeiro {} a [] e preservava a ordem do objeto interno "campos".
+        $arvore = $corpo | ConvertFrom-Json -AsHashtable
+        $arvore.extensao[0] = @()
+        $ordenadaR1 = [ordered]@{}
+        foreach ($campo in ($arvore.Keys | Sort-Object -CaseSensitive)) {
+            $ordenadaR1[$campo] = $arvore[$campo]
+        }
+        $jsonR1 = $ordenadaR1 | ConvertTo-Json -Compress -Depth 8
+        $hashR1 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($jsonR1))).ToLowerInvariant()
+        $chaveCriacao = $cabecalhos['Idempotency-Key']
+        $sqlRecibo = @'
+UPDATE idempotencia_http_cliente SET versao_hash = 1, hash_carga = :'hash'
+WHERE (contratante_id, usuario_id, unidade_id, operacao, chave) =
+      (:'contratante', :'usuario', :'unidade', 'POST /api/clientes', :'chave')
+RETURNING chave;
+'@
+        $psql = 'exec psql -XAtq -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"'
+        $parametros = @('-v', "hash=$hashR1", '-v', "contratante=$($preparacao.contratanteId)",
+            '-v', "usuario=$($preparacao.usuarioId)", '-v', "unidade=$($preparacao.unidadeId)", '-v', "chave=$chaveCriacao")
+        $chaveAtualizada = $sqlRecibo | docker compose exec -T postgres sh -c $psql sh @parametros
+        Exigir ($LASTEXITCODE -eq 0 -and $chaveAtualizada -ceq $chaveCriacao) 'O preparo do recibo R1 não encontrou a criação do smoke.'
+        $reenvioLegado = Invoke-WebRequest -Uri $urlClientes -Method Post -Headers $cabecalhos -ContentType 'application/json' -Body $outraOrdem -SkipHttpErrorCheck
+        Exigir ($reenvioLegado.StatusCode -eq 409 -and ($reenvioLegado.Content | ConvertFrom-Json).codigo -ceq 'legado_inconclusivo') 'O reenvio R1 com a ordem interna trocada deveria devolver 409 legado_inconclusivo.'
+
         $edicao = @{ unidadeId = [string]$preparacao.unidadeId; versao = 1; codigoErpPadrao = 'SMOKE-1' } | ConvertTo-Json
         $urlCliente = "${urlClientes}/$($preparacao.clienteId)"
         $cabecalhos['Idempotency-Key'] = [Guid]::NewGuid().ToString()
@@ -162,6 +187,11 @@ try {
             & $npx --yes '@redocly/cli@latest' bundle contratos/openapi/clientes.yaml --dereferenced -o $temporario
             Exigir ($LASTEXITCODE -eq 0) 'Não foi possível resolver o contrato de Clientes.'
             $contrato = Get-Content -Raw $temporario | ConvertFrom-Json -AsHashtable
+            $esquemaConflito = $contrato.paths['/api/clientes'].post.responses['409'].content['application/json'].schema | ConvertTo-Json -Depth 90
+            Exigir (Test-Json -Json $reenvioLegado.Content -Schema $esquemaConflito -ErrorAction SilentlyContinue) 'ErroConflito de POST /api/clientes rejeitou o corpo HTTP 409 legado_inconclusivo.'
+            $erroDesconhecido = $reenvioLegado.Content | ConvertFrom-Json -AsHashtable
+            $erroDesconhecido.codigo = 'codigo_nao_documentado'
+            Exigir (-not (Test-Json -Json ($erroDesconhecido | ConvertTo-Json) -Schema $esquemaConflito -ErrorAction SilentlyContinue)) 'O esquema de 409 aceitou um código desconhecido.'
             $comum = @{ unidadeId = $preparacao.unidadeId; versao = 2 }
             $inicio = '2026-12-01T12:00:00Z'
             $uuid = [string]$preparacao.unidadeId
