@@ -37,10 +37,19 @@ if ($caminho === '/api/clientes' || str_starts_with($caminho, '/api/clientes/'))
                 $conteudo = file_get_contents('php://input');
                 $corpo = [];
                 if (is_string($conteudo) && $conteudo !== '') {
-                    if (!str_starts_with(ltrim($conteudo), '{')) {
+                    $objeto = json_decode($conteudo, false, 64, JSON_THROW_ON_ERROR);
+                    if (!$objeto instanceof \stdClass) {
                         throw new \JsonException();
                     }
-                    $corpo = json_decode($conteudo, true, 64, JSON_THROW_ON_ERROR);
+                    $corpo = get_object_vars($objeto);
+                    // Uma lista JSON e um objeto vazio têm tipos distintos na entrada.
+                    // Somente os objetos que são itens das listas viram mapas de campos.
+                    foreach ($corpo as $campo => $valor) {
+                        if (is_array($valor)) {
+                            $corpo[$campo] = array_map(static fn (mixed $item): mixed =>
+                                $item instanceof \stdClass ? get_object_vars($item) : $item, $valor);
+                        }
+                    }
                 }
                 $pdo = new \PDO(
                     sprintf(
