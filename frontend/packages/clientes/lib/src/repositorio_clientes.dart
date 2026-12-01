@@ -90,15 +90,29 @@ final class RepositorioClientes {
     _autorizar();
     final criacao = cliente.id.isEmpty;
     final id = criacao ? _geradorIdentificador.gerar() : cliente.id;
-    final pendente = cliente.copiar(id: id, estadoLocal: EstadoLocalCliente.pendente, motivo: null);
+    final anterior = obter(id);
+    final bloqueio = anterior?.estadoLocal;
+    final requerResolucao = bloqueio == EstadoLocalCliente.conflito || bloqueio == EstadoLocalCliente.rejeitado;
+    final pendente = cliente.copiar(id: id,
+      versao: anterior != null && anterior.versao > cliente.versao ? anterior.versao : cliente.versao,
+      estadoLocal: requerResolucao ? bloqueio : EstadoLocalCliente.pendente,
+      motivo: requerResolucao ? anterior?.motivo : null);
     final operacoes = _operacoes(id);
     final ultima = operacoes.lastOrNull;
+    final dados = pendente.paraJson();
+    final antes = anterior?.paraJson();
+    final campos = <String>{
+      for (final campo in ['nomeAbreviado', 'razaoSocial', 'codigoErpPadrao', 'situacaoPadraoId'])
+        if (antes == null || antes[campo] != dados[campo]) campo,
+    };
+    if (!criacao && campos.isEmpty) return anterior!;
     if (ultima != null && ultima.estado == EstadoOperacao.pronta && !ultima.dados.containsKey('grupoFilho')) {
-      _fila.substituir(ultima.atualizar(novosDados: pendente.paraJson()));
+      campos.addAll((ultima.dados['camposAlterados'] as List? ?? const []).cast<String>());
+      _fila.substituir(ultima.atualizar(novosDados: {...dados, 'camposAlterados': campos.toList()}));
     } else {
       _fila.adicionar(OperacaoLocal(id: _geradorIdentificador.gerar(), entidade: _entidade, registroId: id,
         tipo: criacao ? TipoOperacaoLocal.criar : TipoOperacaoLocal.alterar,
-        versaoBase: cliente.versao, dados: pendente.paraJson(), dependeDe: ultima?.id));
+        versaoBase: cliente.versao, dados: {...dados, 'camposAlterados': campos.toList()}, dependeDe: ultima?.id));
     }
     _persistir(pendente);
     return pendente;
@@ -177,9 +191,10 @@ final class RepositorioClientes {
   ModeloCliente _projetar(ModeloCliente cliente, OperacaoLocal operacao) {
     final grupo = operacao.dados['grupoFilho'] as String?;
     if (grupo == null) {
-      final r = ModeloCliente.fromJson(operacao.dados);
-      return cliente.copiar(nomeAbreviado: r.nomeAbreviado, razaoSocial: r.razaoSocial,
-        situacaoPadraoId: r.situacaoPadraoId, codigoErpPadrao: r.codigoErpPadrao);
+      final campos = operacao.dados['camposAlterados'] as List? ??
+        ['nomeAbreviado', 'razaoSocial', 'codigoErpPadrao', 'situacaoPadraoId'];
+      return ModeloCliente.fromJson({...cliente.paraJson(),
+        for (final campo in campos.cast<String>()) campo: operacao.dados[campo]});
     }
     final acao = operacao.dados['acaoFilho'];
     final id = operacao.dados['filhoId'];

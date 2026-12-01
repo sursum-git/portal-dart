@@ -117,10 +117,12 @@ final class ClienteApiClientes implements FonteRemotaClientes, FonteDeltaCliente
     if (!criacao) corpo['versao'] = operacao.versaoBase;
     if (grupo == null) {
       if (criacao) corpo['id'] = id;
+      final campos = dados['camposAlterados'] as List?;
       for (final campo in ['nomeAbreviado','razaoSocial','codigoErpPadrao']) {
-        if (dados.containsKey(campo)) corpo[campo] = dados[campo];
+        if (dados.containsKey(campo) && (criacao || campos == null || campos.contains(campo))) corpo[campo] = dados[campo];
       }
-      if (!criacao && (dados['situacaoPadraoId'] as String? ?? '').isNotEmpty) {
+      if (!criacao && (campos == null || campos.contains('situacaoPadraoId')) &&
+          (dados['situacaoPadraoId'] as String? ?? '').isNotEmpty) {
         corpo['situacaoPadraoId'] = dados['situacaoPadraoId'];
       }
     } else {
