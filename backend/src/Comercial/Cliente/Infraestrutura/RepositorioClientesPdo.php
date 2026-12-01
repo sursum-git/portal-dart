@@ -319,6 +319,16 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                 'cliente' => $cliente->id(),
                 'contato' => $contato->id,
             ];
+            $apagarTipos->execute($base);
+            $apagarAplicativos->execute($base);
+        }
+
+        foreach ($cliente->contatos() as $contato) {
+            $base = [
+                'contratante' => $cliente->contratanteId(),
+                'cliente' => $cliente->id(),
+                'contato' => $contato->id,
+            ];
             $comando->execute([
                 'id' => $contato->id,
                 'contratante' => $cliente->contratanteId(),
@@ -333,14 +343,12 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                 throw new RuntimeException('Contato pertence a outro Cliente ou contratante.');
             }
 
-            $apagarTipos->execute($base);
             foreach ($contato->tipos as $vinculo) {
                 $inserirTipo->execute($base + [
                     'tipo' => $vinculo['tipo']->id,
                     'principal' => $vinculo['principal'] ? 'true' : 'false',
                 ]);
             }
-            $apagarAplicativos->execute($base);
             foreach ($contato->aplicativos as $aplicativo) {
                 $inserirAplicativo->execute($base + ['aplicativo' => $aplicativo->id]);
             }
