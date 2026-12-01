@@ -14,10 +14,10 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Core, fases 0 a 7 | Pronto tecnicamente e validado em conjunto | `docs/validacoes/fases-0-a-7.md` |
 | Ambiente local | Docker, PostgreSQL, Valkey e backend já validados. PostgreSQL local indisponível durante a Task 3 | `scripts/iniciar-ambiente-local.ps1` |
 | Testes do core | 20 testes PHP, 0 falhas; 2 testes Dart aprovados | `docs/validacoes/fases-0-a-7.md` |
-| Suíte cumulativa | Validada no GitHub Actions. 57 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #5](https://github.com/sursum-git/portal-dart/actions/runs/46557336366) |
+| Suíte cumulativa | Validada no GitHub Actions. 136 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #26](https://github.com/sursum-git/portal-dart/actions/runs/46665269515) |
 | Tema visual | Publicação, troca automática e reversão validadas | `docs/validacoes/fase-0.md` |
 | Fase 8 | Aberta; desenho e planos técnicos de Cliente concluídos | `docs/validacoes/fase-8.md` |
-| Código comercial da fase 8 | Tasks 1 a 5 implementadas e validadas no PostgreSQL 17 pelo GitHub Actions | `backend/migrations/009_criar_cliente.sql`, `backend/src/Comercial/Cliente/Dominio` e [GitHub Actions #18](https://github.com/sursum-git/portal-dart/actions/runs/46657342628) |
+| Código comercial da fase 8 | Tasks 1 a 6 implementadas e validadas no PostgreSQL 17 pelo GitHub Actions | `backend/migrations/009_criar_cliente.sql`, `backend/src/Comercial/Cliente` e [GitHub Actions #26](https://github.com/sursum-git/portal-dart/actions/runs/46665269515) |
 | Git local | Commit-base `9d74618`; branch isolada `feature/cliente-fase-8` | `work/portal-dart-source/.worktrees/cliente-fase-8` |
 | GitHub público | Base inicial publicada na branch `main`; README automático substituído pelo README do projeto | `https://github.com/sursum-git/portal-dart` |
 
@@ -116,6 +116,10 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - A seleção de destinatários retorna todos os contatos vigentes da finalidade ou exige exatamente um principal quando a integração aceita somente um. A troca de principal preserva outras finalidades e aplicativos. Correção mantém identidade e vigência; substituição encerra o registro anterior e exige continuidade, novo UUID e o mesmo contratante/Cliente.
 - O ciclo da Task 5 foi confirmado no GitHub Actions: o teste inicial falhou pela ausência das classes e a implementação concluiu a execução #18 com 93 testes da regressão PHP sem falhas e relatório JUnit com 129 aprovados, zero ignorados e zero falhas. [GitHub Actions #18](https://github.com/sursum-git/portal-dart/actions/runs/46657342628) A validação humana permanece pendente.
 
+- A Task 6 implementou a persistência PostgreSQL do agregado completo de Cliente, com filtro obrigatório por contratante, paginação estável, controle otimista de versão e savepoints quando a operação participa de transação externa.
+- `ServicoClientes` passou a aplicar autorização por recurso e unidade e a registrar a auditoria na mesma transação, incluindo origem, IP, sistema operacional e equipamento quando disponíveis.
+- Um teste de regressão reproduziu a troca de contato principal que violava temporariamente o índice único. O repositório agora remove todos os vínculos de finalidade do agregado antes de regravar o estado final, mantendo a troca atômica. A execução #26 passou com 100 testes PHP próprios, 27 testes PHPUnit (65 asserções) e relatório JUnit com 136 aprovados, zero ignorados e zero falhas. [GitHub Actions #26](https://github.com/sursum-git/portal-dart/actions/runs/46665269515) A validação humana permanece pendente.
+
 ## Próximo passo
 
-Implementar persistência, autorização e auditoria do agregado Cliente na Task 6 do Bloco A.
+Implementar a API HTTP autenticada de Cliente na Task 7 do Bloco A.
