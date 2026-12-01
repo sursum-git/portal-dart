@@ -14,10 +14,10 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Core, fases 0 a 7 | Pronto tecnicamente e validado em conjunto | `docs/validacoes/fases-0-a-7.md` |
 | Ambiente local | Docker, PostgreSQL, Valkey e backend já validados. PostgreSQL local indisponível durante a Task 3 | `scripts/iniciar-ambiente-local.ps1` |
 | Testes do core | 20 testes PHP, 0 falhas; 2 testes Dart aprovados | `docs/validacoes/fases-0-a-7.md` |
-| Suíte cumulativa | Validada no GitHub Actions. 155 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #45](https://github.com/sursum-git/portal-dart/actions/runs/46687286239) |
+| Suíte cumulativa | Validada no GitHub Actions. 156 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #52](https://github.com/sursum-git/portal-dart/actions/runs/46691442776) |
 | Tema visual | Publicação, troca automática e reversão validadas | `docs/validacoes/fase-0.md` |
-| Fase 8 | Em execução; Bloco A de Cliente implementado tecnicamente, com validação integrada e humana ainda pendentes | `docs/validacoes/fase-8.md` |
-| Cliente — Bloco A | Tasks 1 a 8 implementadas; backend, API, Flutter e protocolo offline validados no GitHub Actions | `backend/src/Comercial/Cliente`, `frontend/packages/clientes` e [GitHub Actions #45](https://github.com/sursum-git/portal-dart/actions/runs/46687286239) |
+| Fase 8 | Em execução; Bloco A de Cliente concluído e validado tecnicamente, com validação humana pendente | `docs/validacoes/fase-8.md` |
+| Cliente — Bloco A | Tasks 1 a 9 concluídas; backend, API, Flutter, offline e smoke HTTP autenticado validados | `scripts/validar-cliente-bloco-a.ps1` e [GitHub Actions #52](https://github.com/sursum-git/portal-dart/actions/runs/46691442776) |
 | Git local | Commit-base `9d74618`; branch isolada `feature/cliente-fase-8` | `work/portal-dart-source/.worktrees/cliente-fase-8` |
 | GitHub público | Base inicial publicada na branch `main`; README automático substituído pelo README do projeto | `https://github.com/sursum-git/portal-dart` |
 
@@ -56,7 +56,7 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 
 ## Pendências que exigem decisão de Tadeu
 
-- Nenhuma pendência de decisão para iniciar a implementação do Bloco A de Cliente.
+- Validar visualmente a lista e o formulário de Cliente antes da aprovação funcional do Bloco A.
 
 ## Ressalvas antes de produção
 
@@ -129,6 +129,11 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - O pacote `sincronizacao_offline` ganhou `BaseLocalSqlite` persistente para ambientes nativos, incluindo registros, cursor e fila após reabertura. No navegador, a fábrica mantém temporariamente `BaseLocalEmMemoria` até o adaptador WASM/IndexedDB.
 - A execução #45 validou a Task 8: 110 testes PHP próprios, 27 testes PHPUnit com 65 asserções e relatório JUnit com 155 aprovados, zero ignorados e zero falhas. [GitHub Actions #45](https://github.com/sursum-git/portal-dart/actions/runs/46687286239) A validação humana visual permanece pendente.
 
+
+- A Task 9 criou `scripts/validar-cliente-bloco-a.ps1` e `backend/bin/preparar-smoke-cliente.php`. O workflow agora encadeia validação integrada, suíte central e smoke HTTP autenticado de listagem, criação e consulta.
+- A execução #52 concluiu o Bloco A tecnicamente no PostgreSQL 17: 110 testes PHP próprios, 27 testes PHPUnit com 69 asserções, análises/testes Flutter, contratos OpenAPI e smoke real aprovados. O JUnit registrou 156 aprovados, zero ignorados e zero falhas. [GitHub Actions #52](https://github.com/sursum-git/portal-dart/actions/runs/46691442776)
+- `docs/validacoes/fase-8.md` e `docs/migracao/rotinas/LEG-001-cliente.md` marcam somente 21 casos realmente automatizados; validação humana visual, corte/rollback, Bloco B e Bloco C continuam pendentes.
+
 ## Próximo passo
 
-Executar a validação integrada e documentar as evidências da Task 9 do Bloco A.
+Realizar a validação humana visual do Bloco A e iniciar a implementação técnica do Bloco B de integração ERP e conflitos.
