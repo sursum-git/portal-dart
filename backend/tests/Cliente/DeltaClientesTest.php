@@ -3,6 +3,28 @@
 declare(strict_types=1);
 
 return static function (SuiteCore $suite): void {
+    $suite->adicionar('Revogar vínculo do core emite tombstone sem apagar o cadastro mestre', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            [, $id] = cenarioServicoCliente($banco, $ids);
+            $http = prepararControladorHttpCliente($banco, $ids);
+            $vinculo = ['contratante_id' => $ids['contratante'], 'entidade' => 'cliente', 'registro_id' => $id];
+            inserirPersistenciaCliente($banco, 'registro_sincronizacao', $vinculo + ['versao' => 1, 'dados' => '{}']);
+            inserirPersistenciaCliente($banco, 'escopo_sincronizacao_usuario', $vinculo + ['usuario_id' => $ids['usuario']]);
+            $ler = static fn (int $cursor) => chamarApiRevisao($banco, $http, 'GET', '/delta',
+                ['unidadeId' => $ids['unidade'], 'cursor' => $cursor]);
+            $primeiro = $ler(0);
+            igual([$id], array_column($primeiro->corpo['alteracoes'], 'registroId'));
+            $banco->prepare('DELETE FROM escopo_sincronizacao_usuario WHERE contratante_id = ? AND usuario_id = ? AND registro_id = ?')
+                ->execute([$ids['contratante'], $ids['usuario'], $id]);
+            $revogado = $ler($primeiro->corpo['cursor']);
+            igual([$id], array_column($revogado->corpo['alteracoes'], 'registroId'));
+            igual(true, $revogado->corpo['alteracoes'][0]['excluido']);
+            igual([], $ler(0)->corpo['alteracoes']);
+            igual(200, chamarApiRevisao($banco, $http, 'GET', '/' . $id, ['unidadeId' => $ids['unidade']])->status);
+        });
+    });
+
     $suite->adicionar('Delta do cadastro devolve alterações da projeção e tombstones a partir do cursor autenticado', static function (): void {
         testarPersistenciaCliente(static function (PDO $banco): void {
             $ids = prepararPersistenciaCliente($banco);
