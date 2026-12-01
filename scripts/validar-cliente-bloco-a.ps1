@@ -1,0 +1,133 @@
+#Requires -Version 7.2
+[CmdletBinding()]
+param(
+    [switch]$PularSuite
+)
+
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$raizProjeto = Split-Path -Parent $PSScriptRoot
+$relatorio = Join-Path $raizProjeto 'outputs/testes/cliente-bloco-a-smoke.xml'
+
+function Exigir([bool]$Condicao, [string]$Mensagem) {
+    if (-not $Condicao) {
+        throw $Mensagem
+    }
+}
+
+function Gravar-ResultadoSmoke([string[]]$Erros = @()) {
+    $pasta = Split-Path -Parent $relatorio
+    New-Item -ItemType Directory -Path $pasta -Force | Out-Null
+    $temporario = "$relatorio.$([Guid]::NewGuid().ToString('N')).tmp"
+    $configuracao = [System.Xml.XmlWriterSettings]::new()
+    $configuracao.Indent = $true
+    $configuracao.Encoding = [System.Text.UTF8Encoding]::new($false)
+
+    try {
+        $xml = [System.Xml.XmlWriter]::Create($temporario, $configuracao)
+        try {
+            $xml.WriteStartDocument()
+            $xml.WriteStartElement('testsuites')
+            $xml.WriteStartElement('testsuite')
+            $xml.WriteAttributeString('name', 'Cliente Bloco A - smoke HTTP')
+            $xml.WriteAttributeString('tests', '1')
+            $xml.WriteAttributeString('failures', $(if ($Erros.Count -gt 0) { '1' } else { '0' }))
+            $xml.WriteAttributeString('skipped', '0')
+            $xml.WriteStartElement('testcase')
+            $xml.WriteAttributeString('name', 'listar, criar e consultar Cliente autenticado')
+            $xml.WriteAttributeString('classname', 'Cliente Bloco A - smoke HTTP')
+            if ($Erros.Count -gt 0) {
+                $xml.WriteElementString('failure', ($Erros -join [Environment]::NewLine))
+            }
+            $xml.WriteEndElement()
+            $xml.WriteEndElement()
+            $xml.WriteEndElement()
+            $xml.WriteEndDocument()
+        }
+        finally {
+            $xml.Dispose()
+        }
+
+        [System.IO.File]::Move($temporario, $relatorio, $true)
+    }
+    finally {
+        if (Test-Path -LiteralPath $temporario) {
+            Remove-Item -LiteralPath $temporario
+        }
+    }
+}
+
+function Executar-DockerCapturando([string[]]$Argumentos) {
+    $saida = @(& docker @Argumentos)
+    if ($LASTEXITCODE -ne 0) {
+        throw "docker $($Argumentos -join ' ') terminou com código $LASTEXITCODE."
+    }
+
+    return ($saida -join [Environment]::NewLine)
+}
+
+Push-Location $raizProjeto
+try {
+    if (Test-Path -LiteralPath $relatorio) {
+        Remove-Item -LiteralPath $relatorio
+    }
+
+    if (-not $PularSuite) {
+        & (Join-Path $PSScriptRoot 'executar-suite-testes.ps1')
+    }
+
+    try {
+        $diagnostico = Invoke-WebRequest -UseBasicParsing -Uri 'http://localhost:8080/api/diagnostico'
+        Exigir ($diagnostico.StatusCode -eq 200) 'O diagnóstico não retornou HTTP 200.'
+        Exigir (-not [string]::IsNullOrWhiteSpace([string]$diagnostico.Headers['X-Correlacao'])) 'O diagnóstico não retornou X-Correlacao.'
+
+        $preparacaoJson = Executar-DockerCapturando @(
+            'compose', 'exec', '-T', 'backend', 'php', 'bin/preparar-smoke-cliente.php'
+        )
+        $preparacao = $preparacaoJson | ConvertFrom-Json
+        foreach ($campo in @('token', 'unidadeId', 'clienteId')) {
+            Exigir (-not [string]::IsNullOrWhiteSpace([string]$preparacao.$campo)) "O preparo do smoke não retornou $campo."
+        }
+
+        $cabecalhos = @{
+            Authorization = "Bearer $($preparacao.token)"
+            'X-Unidade-Id' = [string]$preparacao.unidadeId
+        }
+        $consultaUnidade = [Uri]::EscapeDataString([string]$preparacao.unidadeId)
+        $urlClientes = 'http://localhost:8080/api/clientes'
+        $listaInicial = Invoke-WebRequest -UseBasicParsing -Uri "$urlClientes?unidadeId=$consultaUnidade" -Headers $cabecalhos
+        Exigir ($listaInicial.StatusCode -eq 200) 'A listagem autenticada de Clientes não retornou HTTP 200.'
+
+        $corpo = @{
+            id = [string]$preparacao.clienteId
+            unidadeId = [string]$preparacao.unidadeId
+            nomeAbreviado = 'Smoke Bloco A'
+            razaoSocial = 'Smoke Bloco A Ltda'
+        } | ConvertTo-Json
+        $criacao = Invoke-WebRequest -UseBasicParsing -Uri $urlClientes -Method Post -Headers $cabecalhos -ContentType 'application/json' -Body $corpo
+        Exigir ($criacao.StatusCode -eq 201) 'A criação autenticada de Cliente não retornou HTTP 201.'
+        Exigir (-not [string]::IsNullOrWhiteSpace([string]$criacao.Headers['X-Correlacao'])) 'A criação não retornou X-Correlacao.'
+        $clienteCriado = $criacao.Content | ConvertFrom-Json
+        Exigir ($clienteCriado.id -eq $preparacao.clienteId) 'A criação retornou outro identificador de Cliente.'
+        Exigir ($clienteCriado.versao -eq 1) 'A criação não iniciou o Cliente na versão 1.'
+
+        $consulta = Invoke-WebRequest -UseBasicParsing -Uri "$urlClientes/$($preparacao.clienteId)?unidadeId=$consultaUnidade" -Headers $cabecalhos
+        Exigir ($consulta.StatusCode -eq 200) 'A consulta autenticada do Cliente não retornou HTTP 200.'
+        $clienteConsultado = $consulta.Content | ConvertFrom-Json
+        Exigir ($clienteConsultado.id -eq $preparacao.clienteId) 'A consulta não devolveu o Cliente criado.'
+
+        $listaFinal = Invoke-WebRequest -UseBasicParsing -Uri "$urlClientes?unidadeId=$consultaUnidade" -Headers $cabecalhos
+        $clientes = ($listaFinal.Content | ConvertFrom-Json).itens
+        Exigir (@($clientes | Where-Object { $_.id -eq $preparacao.clienteId }).Count -eq 1) 'A listagem final não contém exatamente uma vez o Cliente criado.'
+
+        Gravar-ResultadoSmoke
+        Write-Host 'Bloco A de Cliente validado: suíte cumulativa e smoke HTTP autenticado aprovados.'
+    }
+    catch {
+        Gravar-ResultadoSmoke -Erros @($_.Exception.Message, ($_ | Out-String))
+        throw
+    }
+}
+finally {
+    Pop-Location
+}
