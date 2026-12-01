@@ -581,7 +581,7 @@ return static function (SuiteCore $suite): void {
                 // O R1 também podia guardar este digest se o objeto chegasse em ordem a, z.
                 ['itens' => [[]], 'objeto' => (object) ['a' => 1, 'z' => 2]],
                 // Mesmo o R2 reduzia 0.10000000000000001 a 0.1.
-                ['itens' => [(object) []], 'numero' => 0.1],
+                ['itens' => [(object) []], 'extensaoDecimal' => 0.1],
             ] as $extensoes) {
                 $chave = uuidPersistenciaCliente($banco);
                 $cab = ['Idempotency-Key' => $chave];
