@@ -95,7 +95,7 @@ try {
         }
         $consultaUnidade = [Uri]::EscapeDataString([string]$preparacao.unidadeId)
         $urlClientes = 'http://localhost:8080/api/clientes'
-        $listaInicial = Invoke-WebRequest -UseBasicParsing -Uri "$urlClientes?unidadeId=$consultaUnidade" -Headers $cabecalhos
+        $listaInicial = Invoke-WebRequest -UseBasicParsing -Uri "${urlClientes}?unidadeId=$consultaUnidade" -Headers $cabecalhos
         Exigir ($listaInicial.StatusCode -eq 200) 'A listagem autenticada de Clientes não retornou HTTP 200.'
 
         $corpo = @{
@@ -111,12 +111,12 @@ try {
         Exigir ($clienteCriado.id -eq $preparacao.clienteId) 'A criação retornou outro identificador de Cliente.'
         Exigir ($clienteCriado.versao -eq 1) 'A criação não iniciou o Cliente na versão 1.'
 
-        $consulta = Invoke-WebRequest -UseBasicParsing -Uri "$urlClientes/$($preparacao.clienteId)?unidadeId=$consultaUnidade" -Headers $cabecalhos
+        $consulta = Invoke-WebRequest -UseBasicParsing -Uri "${urlClientes}/$($preparacao.clienteId)?unidadeId=$consultaUnidade" -Headers $cabecalhos
         Exigir ($consulta.StatusCode -eq 200) 'A consulta autenticada do Cliente não retornou HTTP 200.'
         $clienteConsultado = $consulta.Content | ConvertFrom-Json
         Exigir ($clienteConsultado.id -eq $preparacao.clienteId) 'A consulta não devolveu o Cliente criado.'
 
-        $listaFinal = Invoke-WebRequest -UseBasicParsing -Uri "$urlClientes?unidadeId=$consultaUnidade" -Headers $cabecalhos
+        $listaFinal = Invoke-WebRequest -UseBasicParsing -Uri "${urlClientes}?unidadeId=$consultaUnidade" -Headers $cabecalhos
         $clientes = ($listaFinal.Content | ConvertFrom-Json).itens
         Exigir (@($clientes | Where-Object { $_.id -eq $preparacao.clienteId }).Count -eq 1) 'A listagem final não contém exatamente uma vez o Cliente criado.'
 
