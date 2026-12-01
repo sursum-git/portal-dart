@@ -66,20 +66,23 @@ final readonly class IdempotenciaHttpCliente
         $registro = $consulta->fetch(PDO::FETCH_ASSOC);
         if ($registro !== false) {
             $this->servico->revalidarPermissoes($contexto, $unidade, json_decode($registro['permissoes'], true, flags: JSON_THROW_ON_ERROR));
+            $coincide = hash_equals($registro['hash_carga'], $hash);
             if ((int) $registro['versao_hash'] === 1) {
-                [$legado, $ambiguo] = self::hashAntigo($carga);
-                $coincide = hash_equals($registro['hash_carga'], $legado) || hash_equals($registro['hash_carga'], $hash);
+                [$legado, $ambiguo, $ordemIncerta] = self::analisarCargaAntiga($carga, $coincide);
+                $coincide = $coincide || hash_equals($registro['hash_carga'], $legado);
                 if ($coincide && $ambiguo) {
                     return RespostaCliente::erro(409, 'recibo_legado_ambiguo',
                         'O recibo antigo não identifica a carga original com segurança.', $correlacao);
+                }
+                if (!$coincide && $ordemIncerta) {
+                    return RespostaCliente::erro(409, 'legado_inconclusivo',
+                        'O recibo antigo não permite confirmar a ordem original das propriedades.', $correlacao);
                 }
                 if ($coincide) {
                     $promover = $this->banco->prepare('UPDATE idempotencia_http_cliente SET versao_hash = 2, hash_carga = ?
                         WHERE (contratante_id, usuario_id, unidade_id, operacao, chave) = (?, ?, ?, ?, ?) AND versao_hash = 1');
                     $promover->execute([$hash, ...$escopo]);
                 }
-            } else {
-                $coincide = hash_equals($registro['hash_carga'], $hash);
             }
             if (!$coincide) {
                 return RespostaCliente::erro(409, 'conflito_idempotencia', 'A chave já foi usada com outra carga.', $correlacao);
@@ -98,26 +101,43 @@ final readonly class IdempotenciaHttpCliente
     }
 
     /**
-     * A 014 guardava apenas o digest. Reconstrói a conversão feita na fronteira
-     * HTTP antiga e identifica representações nas quais o tipo se perdeu.
-     * @return array{string, bool}
+     * A 014 recebeu digests de R1 e R2 sem identificar o escritor.
+     * @return array{string, bool, bool} Digest R1, coincidência ambígua e ordem histórica variável.
      */
-    private static function hashAntigo(array|\stdClass $carga): array
+    private static function analisarCargaAntiga(array|\stdClass $carga, bool $confereHashAtual): array
     {
         $corpo = (array) $carga;
-        $ambiguo = self::contemFloat($corpo);
+        $tipoAmbiguo = false;
+        $formaExclusivaR2 = false;
+        $ordemIncerta = false;
         foreach ($corpo as $nome => $campo) {
             if (!is_array($campo) || !array_is_list($campo)) { continue; }
             foreach ($campo as $indice => $item) {
-                $item = $item instanceof \stdClass ? get_object_vars($item) : $item;
+                if ($item instanceof \stdClass) {
+                    $item = get_object_vars($item);
+                    $campos = $item;
+                    ksort($campos, SORT_STRING);
+                    if (array_is_list($campos)) {
+                        // R1 emitia uma lista em qualquer ordem de entrada. Só R2 podia emitir este objeto.
+                        $formaExclusivaR2 = true;
+                    } else {
+                        // Com índices 0..10 ou mais, R1 podia preservar a lista ou ordenar 10 antes de 2.
+                        ksort($campos, SORT_NUMERIC);
+                        $ordemIncerta = $ordemIncerta || array_is_list($campos);
+                    }
+                }
                 if (is_array($item) && array_is_list(self::ordenarAntigo($item))) {
                     // Uma lista e um objeto com chaves 0..n podem formar o mesmo array PHP.
-                    $ambiguo = true;
+                    $tipoAmbiguo = true;
                 }
                 $corpo[$nome][$indice] = $item;
             }
         }
-        return [hash('sha256', self::json(self::ordenarAntigo($corpo))), $ambiguo];
+        // As duas rodadas anteriores podiam arredondar o mesmo literal numérico.
+        $ambiguo = self::contem($corpo, is_float(...)) || ($tipoAmbiguo && !($confereHashAtual && $formaExclusivaR2));
+        $ordemIncerta = $ordemIncerta || self::contem($corpo, static fn (mixed $v): bool =>
+            $v instanceof \stdClass && count(get_object_vars($v)) > 1);
+        return [hash('sha256', self::json(self::ordenarAntigo($corpo))), $ambiguo, $ordemIncerta];
     }
 
     private static function ordenarAntigo(mixed $valor): mixed
@@ -127,12 +147,12 @@ final readonly class IdempotenciaHttpCliente
         return array_map(self::ordenarAntigo(...), $valor);
     }
 
-    private static function contemFloat(mixed $valor): bool
+    private static function contem(mixed $valor, Closure $criterio): bool
     {
-        if (is_float($valor)) { return true; }
+        if ($criterio($valor)) { return true; }
         if (is_array($valor) || $valor instanceof \stdClass) {
             foreach ($valor as $filho) {
-                if (self::contemFloat($filho)) { return true; }
+                if (self::contem($filho, $criterio)) { return true; }
             }
         }
         return false;

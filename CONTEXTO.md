@@ -196,6 +196,14 @@ Na fronteira HTTP o serviço valida a sintaxe JSON e lê os literais numéricos 
 
 O commit de produção `89b56f1` passou na [execução GREEN #80](https://github.com/sursum-git/portal-dart/actions/runs/46716931919). O relatório cumulativo registrou 220 testes aprovados, zero falhas e zero ignorados. A execução inclui 174 testes PHP próprios, 27 casos PHPUnit com 69 asserções, a suíte Flutter, as instâncias do contrato OpenAPI e o smoke HTTP. [Relatórios JUnit](https://github.com/sursum-git/portal-dart/actions/runs/46716931919/artifacts/15526760212)
 
+### Revisão da API de Cliente — Task 7, rodada 4
+
+A rodada partiu de `e9f09d5`, com 220/220 na [execução #81](https://github.com/sursum-git/portal-dart/actions/runs/46718151945). Os recibos anteriores à 015 podem vir da R1 ou da R2. Em `IdempotenciaHttpCliente.php`, um hash atual corresponde inequivocamente à R2 quando a carga contém um objeto que a conversão da R1 sempre serializaria como lista, como o item de `[{}]`. Nesse caso o replay promove a linha e devolve a resposta original. O digest R1 de `[[]]` continua ambíguo para as duas formas. As duas rodadas antigas também podiam arredondar literais para o mesmo valor de ponto flutuante.
+
+Se nenhum digest coincide e a ordem histórica das propriedades pode explicar a diferença, a API devolve 409 `legado_inconclusivo`, documentado em `contratos/openapi/clientes.yaml`. O recibo mantém a versão 1. A reconciliação usa o cadastro e a correlação da operação original. Uma divergência demonstrável continua devolvendo `conflito_idempotencia`.
+
+Os testes em `RevisaoApiClientesTest.php` aplicam o SQL integral da 015 ao esquema 014 e reaplicam a migração sobre o recibo promovido. Conferem corpo, cabeçalhos, versão e as contagens de cadastros, auditorias e recibos. A [execução RED #83](https://github.com/sursum-git/portal-dart/actions/runs/46720958774) confirmou as duas falhas esperadas, com 175 aprovações em 177 testes PHP próprios.
+
 ## Próximo passo
 
 Implementar inbox idempotente, combinação e conflito por campo na Task 3 do Bloco B; a validação humana visual do Bloco A continua pendente.

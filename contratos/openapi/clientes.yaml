@@ -902,7 +902,7 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Erro'}
     erroConflito:
-      description: 'Conflito de escrita. Códigos: conflito_versao, conflito_dados, catalogo_em_uso, conflito_idempotencia, recibo_legado_ambiguo e operacao_em_andamento.'
+      description: 'Conflito de escrita. Códigos: conflito_versao, conflito_dados, catalogo_em_uso, conflito_idempotencia, recibo_legado_ambiguo, legado_inconclusivo e operacao_em_andamento.'
       headers:
         X-Correlacao: {$ref: '#/components/headers/Correlacao'}
       content:
