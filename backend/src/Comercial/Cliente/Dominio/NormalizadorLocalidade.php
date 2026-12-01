@@ -4,41 +4,38 @@ declare(strict_types=1);
 
 namespace Portal\Comercial\Cliente\Dominio;
 
+use InvalidArgumentException;
+use Normalizer;
+
 final class NormalizadorLocalidade
 {
-    private \Transliterator $transliterador;
-
-    public function __construct()
+    public static function normalizar(string $nome): string
     {
-        if (!class_exists(\Normalizer::class) || !class_exists(\Transliterator::class)) {
-            throw new \RuntimeException('A extensão intl é obrigatória para normalizar localidades.');
+        if (preg_match('//u', $nome) !== 1) {
+            throw new InvalidArgumentException('O nome da localidade deve estar em UTF-8.');
         }
 
-        $transliterador = \Transliterator::create('NFD; [:Nonspacing Mark:] Remove; NFC; Lower()');
-        if (!$transliterador instanceof \Transliterator) {
-            throw new \RuntimeException('Não foi possível preparar a normalização Unicode de localidades.');
+        if (class_exists(Normalizer::class)) {
+            $decomposto = Normalizer::normalize($nome, Normalizer::FORM_D);
+            $semAcentos = self::removerMarcasLatinas($decomposto);
+            $recomposto = Normalizer::normalize($semAcentos, Normalizer::FORM_C);
+            $minusculo = transliterator_transliterate('Any-Lower', $recomposto);
+        } else {
+            // Caminho portátil para topônimos portugueses em ambientes sem ICU.
+            $minusculo = strtr(mb_strtolower(self::removerMarcasLatinas($nome), 'UTF-8'), [
+                'à' => 'a', 'á' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'å' => 'a',
+                'ç' => 'c', 'è' => 'e', 'é' => 'e', 'ê' => 'e', 'ë' => 'e',
+                'ì' => 'i', 'í' => 'i', 'î' => 'i', 'ï' => 'i', 'ñ' => 'n',
+                'ò' => 'o', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o',
+                'ù' => 'u', 'ú' => 'u', 'û' => 'u', 'ü' => 'u', 'ý' => 'y', 'ÿ' => 'y',
+            ]);
         }
-        $this->transliterador = $transliterador;
+
+        return trim(preg_replace('/\s+/u', ' ', $minusculo));
     }
 
-    public function normalizar(string $nome): string
+    private static function removerMarcasLatinas(string $nome): string
     {
-        $nome = preg_replace('/^[\p{Z}\s]+|[\p{Z}\s]+$/u', '', $nome) ?? '';
-        $nome = preg_replace('/[\p{Z}\s]+/u', ' ', $nome) ?? '';
-        if ($nome === '') {
-            throw new \InvalidArgumentException('Nome da localidade é obrigatório.');
-        }
-
-        $decomposto = \Normalizer::normalize($nome, \Normalizer::FORM_D);
-        if (!is_string($decomposto)) {
-            throw new \InvalidArgumentException('Nome da localidade não contém Unicode válido.');
-        }
-        $normalizado = $this->transliterador->transliterate($decomposto);
-        $normalizado = \Normalizer::normalize($normalizado, \Normalizer::FORM_C);
-        if (!is_string($normalizado) || $normalizado === '') {
-            throw new \InvalidArgumentException('Nome da localidade não pôde ser normalizado.');
-        }
-
-        return $normalizado;
+        return preg_replace('/(\p{Latin})\p{M}+/u', '$1', $nome);
     }
 }

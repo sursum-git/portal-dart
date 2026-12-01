@@ -4,223 +4,105 @@ declare(strict_types=1);
 
 namespace Portal\Comercial\Cliente\Dominio;
 
+use DateTimeImmutable;
+use InvalidArgumentException;
+
 final readonly class EnderecoCliente
 {
-    private function __construct(
-        private string $id,
-        private string $contratanteId,
-        private string $clienteId,
-        private string $paisId,
-        private ?string $estadoId,
-        private ?string $cidadeId,
-        private ?string $bairroId,
-        private ?string $cep,
-        private string $logradouro,
-        private ?string $numero,
-        private ?string $complemento,
-        private bool $semNumero,
-        private bool $cepGenerico,
-        private ?float $latitude,
-        private ?float $longitude,
-        private \DateTimeImmutable $inicioEm,
-        private ?\DateTimeImmutable $fimEm,
-        private string $origem,
-    ) {
-    }
+    public string $paisId;
+    public ?string $estadoId;
+    public ?string $cidadeId;
+    public ?string $bairroId;
+    public ?string $numero;
 
-    public static function criar(
-        string $id,
-        string $contratanteId,
-        string $clienteId,
-        string $paisId,
-        ?string $estadoId,
-        ?string $cidadeId,
-        ?string $bairroId,
-        ?string $cep,
-        string $logradouro,
+    public function __construct(
+        public string $id,
+        public string $contratanteId,
+        public string $clienteId,
+        Localidade|string $paisId,
+        Localidade|string|null $estadoId,
+        Localidade|string|null $cidadeId,
+        Localidade|string|null $bairroId,
+        public ?string $cep,
+        public string $logradouro,
         ?string $numero,
-        ?string $complemento,
-        bool $semNumero,
-        bool $cepGenerico,
-        ?float $latitude,
-        ?float $longitude,
-        \DateTimeImmutable $inicioEm,
-        ?\DateTimeImmutable $fimEm,
-        string $origem,
-    ): self {
-        foreach ([
-            'endereço' => $id,
-            'contratante' => $contratanteId,
-            'Cliente' => $clienteId,
-            'país' => $paisId,
-        ] as $campo => $valor) {
-            self::validarUuid($valor, $campo);
-        }
-        foreach (['estado' => $estadoId, 'cidade' => $cidadeId, 'bairro' => $bairroId] as $campo => $valor) {
-            if ($valor !== null) {
-                self::validarUuid($valor, $campo);
-            }
-        }
-        if ($cidadeId !== null && $estadoId === null) {
-            throw new \InvalidArgumentException('Cidade exige estado.');
-        }
-        if ($bairroId !== null && $cidadeId === null) {
-            throw new \InvalidArgumentException('Bairro exige cidade.');
+        public ?string $complemento,
+        public bool $semNumero,
+        public bool $cepGenerico,
+        public ?float $latitude,
+        public ?float $longitude,
+        public DateTimeImmutable $inicioEm,
+        public ?DateTimeImmutable $fimEm,
+        public string $origem,
+    ) {
+        self::validarUuid($id, 'endereço');
+        self::validarUuid($contratanteId, 'contratante');
+        self::validarUuid($clienteId, 'Cliente');
+        $this->paisId = $this->identificarLocalidade($paisId, 'pais');
+        $this->estadoId = $this->identificarLocalidade($estadoId, 'estado');
+        $this->cidadeId = $this->identificarLocalidade($cidadeId, 'cidade');
+        $this->bairroId = $this->identificarLocalidade($bairroId, 'bairro');
+
+        if (($cidadeId !== null && $estadoId === null) || ($bairroId !== null && $cidadeId === null)) {
+            throw new InvalidArgumentException('Cidade exige estado e bairro exige cidade.');
         }
         if ($fimEm !== null && $fimEm <= $inicioEm) {
-            throw new \InvalidArgumentException('Fim da vigência deve ser posterior ao início.');
+            throw new InvalidArgumentException('O fim da vigência deve ser posterior ao início.');
         }
-        if ($latitude !== null && ($latitude < -90 || $latitude > 90)) {
-            throw new \InvalidArgumentException('Latitude deve ficar entre -90 e 90.');
-        }
-        if ($longitude !== null && ($longitude < -180 || $longitude > 180)) {
-            throw new \InvalidArgumentException('Longitude deve ficar entre -180 e 180.');
+        if (($latitude !== null && (!is_finite($latitude) || abs($latitude) > 90))
+            || ($longitude !== null && (!is_finite($longitude) || abs($longitude) > 180))) {
+            throw new InvalidArgumentException('Coordenadas do endereço fora dos limites.');
         }
 
-        $logradouro = self::textoObrigatorio($logradouro, 'Logradouro');
-        $origem = self::textoObrigatorio($origem, 'Origem');
-        $numero = $semNumero ? null : self::textoOpcional($numero);
-
-        return new self(
-            $id,
-            $contratanteId,
-            $clienteId,
-            $paisId,
-            $estadoId,
-            $cidadeId,
-            $bairroId,
-            self::valorAlfanumericoOpcional($cep),
-            $logradouro,
-            $numero,
-            self::textoOpcional($complemento),
-            $semNumero,
-            $cepGenerico,
-            $latitude,
-            $longitude,
-            $inicioEm,
-            $fimEm,
-            $origem,
-        );
+        $numeroVazio = trim($numero ?? '') === '';
+        if ($numeroVazio !== $semNumero) {
+            throw new InvalidArgumentException('Informe um número ou marque o endereço como sem número.');
+        }
+        $this->numero = $numeroVazio ? null : $numero;
     }
 
-    public function id(): string { return $this->id; }
-    public function contratanteId(): string { return $this->contratanteId; }
-    public function clienteId(): string { return $this->clienteId; }
-    public function paisId(): string { return $this->paisId; }
-    public function estadoId(): ?string { return $this->estadoId; }
-    public function cidadeId(): ?string { return $this->cidadeId; }
-    public function bairroId(): ?string { return $this->bairroId; }
-    public function cep(): ?string { return $this->cep; }
-    public function logradouro(): string { return $this->logradouro; }
-    public function numero(): ?string { return $this->numero; }
-    public function complemento(): ?string { return $this->complemento; }
-    public function semNumero(): bool { return $this->semNumero; }
-    public function cepGenerico(): bool { return $this->cepGenerico; }
-    public function latitude(): ?float { return $this->latitude; }
-    public function longitude(): ?float { return $this->longitude; }
-    public function inicioEm(): \DateTimeImmutable { return $this->inicioEm; }
-    public function fimEm(): ?\DateTimeImmutable { return $this->fimEm; }
-    public function origem(): string { return $this->origem; }
-
-    /** @param array<string, mixed> $dados */
-    public function corrigir(array $dados): self
+    /** @param array<string, mixed> $alteracoes Campos postais, geográficos ou de origem a corrigir. */
+    public function corrigir(array $alteracoes): self
     {
-        $valor = static fn (string $campo, mixed $atual): mixed =>
-            array_key_exists($campo, $dados) ? $dados[$campo] : $atual;
-
-        return self::criar(
-            id: $this->id,
-            contratanteId: $this->contratanteId,
-            clienteId: $this->clienteId,
-            paisId: $valor('paisId', $this->paisId),
-            estadoId: $valor('estadoId', $this->estadoId),
-            cidadeId: $valor('cidadeId', $this->cidadeId),
-            bairroId: $valor('bairroId', $this->bairroId),
-            cep: $valor('cep', $this->cep),
-            logradouro: $valor('logradouro', $this->logradouro),
-            numero: $valor('numero', $this->numero),
-            complemento: $valor('complemento', $this->complemento),
-            semNumero: $valor('semNumero', $this->semNumero),
-            cepGenerico: $valor('cepGenerico', $this->cepGenerico),
-            latitude: $valor('latitude', $this->latitude),
-            longitude: $valor('longitude', $this->longitude),
-            inicioEm: $this->inicioEm,
-            fimEm: $this->fimEm,
-            origem: $this->origem,
-        );
-    }
-
-    public function mesmoEscopo(self $outro): bool
-    {
-        return $this->contratanteId === $outro->contratanteId && $this->clienteId === $outro->clienteId;
-    }
-
-    public function encerrarEm(\DateTimeImmutable $fimEm): self
-    {
-        if ($fimEm <= $this->inicioEm) {
-            throw new \InvalidArgumentException('Fim da vigência deve ser posterior ao início.');
-        }
-        if ($this->fimEm !== null && $this->fimEm < $fimEm) {
-            throw new \InvalidArgumentException('Endereço anterior não está vigente até o início do sucessor.');
+        $campos = [
+            'paisId', 'estadoId', 'cidadeId', 'bairroId', 'cep', 'logradouro', 'numero', 'complemento',
+            'semNumero', 'cepGenerico', 'latitude', 'longitude', 'origem',
+        ];
+        if (array_diff(array_keys($alteracoes), $campos) !== []) {
+            throw new InvalidArgumentException('Campo inválido para correção de endereço.');
         }
 
-        return self::criar(
-            id: $this->id,
-            contratanteId: $this->contratanteId,
-            clienteId: $this->clienteId,
-            paisId: $this->paisId,
-            estadoId: $this->estadoId,
-            cidadeId: $this->cidadeId,
-            bairroId: $this->bairroId,
-            cep: $this->cep,
-            logradouro: $this->logradouro,
-            numero: $this->numero,
-            complemento: $this->complemento,
-            semNumero: $this->semNumero,
-            cepGenerico: $this->cepGenerico,
-            latitude: $this->latitude,
-            longitude: $this->longitude,
-            inicioEm: $this->inicioEm,
-            fimEm: $fimEm,
-            origem: $this->origem,
-        );
+        return new self(...array_replace(get_object_vars($this), $alteracoes));
     }
 
-    private static function validarUuid(string $valor, string $campo): void
+    public function encerrarEm(DateTimeImmutable $fimEm): self
     {
-        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iD', $valor) !== 1) {
-            throw new \InvalidArgumentException("Identificador de {$campo} inválido.");
+        if ($this->fimEm !== null && $fimEm > $this->fimEm) {
+            throw new InvalidArgumentException('A substituição não pode prolongar a vigência anterior.');
         }
+        return new self(...array_replace(get_object_vars($this), ['fimEm' => $fimEm]));
     }
 
-    private static function textoObrigatorio(string $valor, string $campo): string
+    private function identificarLocalidade(Localidade|string|null $localidade, string $nivel): ?string
     {
-        $valor = trim($valor);
-        if ($valor === '') {
-            throw new \InvalidArgumentException("{$campo} é obrigatório.");
-        }
-
-        return $valor;
-    }
-
-    private static function textoOpcional(?string $valor): ?string
-    {
-        if ($valor === null) {
+        if ($localidade === null) {
             return null;
         }
-        $valor = trim($valor);
+        if ($localidade instanceof Localidade) {
+            if ($localidade->nivel !== $nivel || strcasecmp($localidade->contratanteId, $this->contratanteId) !== 0) {
+                throw new InvalidArgumentException("A localidade de {$nivel} deve ter o nível e o contratante do endereço.");
+            }
+            return $localidade->id;
+        }
 
-        return $valor === '' ? null : $valor;
+        self::validarUuid($localidade, $nivel);
+        return $localidade;
     }
 
-    private static function valorAlfanumericoOpcional(?string $valor): ?string
+    private static function validarUuid(string $id, string $campo): void
     {
-        $valor = self::textoOpcional($valor);
-        if ($valor === null) {
-            return null;
+        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iD', $id) !== 1) {
+            throw new InvalidArgumentException("Identificador de {$campo} inválido.");
         }
-        $normalizado = preg_replace('/[^\p{L}\p{N}]/u', '', $valor);
-
-        return is_string($normalizado) && $normalizado !== '' ? $normalizado : null;
     }
 }

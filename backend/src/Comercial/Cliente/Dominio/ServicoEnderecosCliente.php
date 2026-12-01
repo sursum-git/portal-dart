@@ -4,154 +4,101 @@ declare(strict_types=1);
 
 namespace Portal\Comercial\Cliente\Dominio;
 
+use InvalidArgumentException;
+
 final class ServicoEnderecosCliente
 {
-    /** @var list<Localidade> */
-    private array $localidades;
+    /** @var array<string, list<Localidade>> */
+    private array $porNome = [];
 
-    /** @var list<array{origem: string, codigoExterno?: string, nomeExterno?: string, localidadeId: string}> */
-    private array $equivalencias;
+    /** @var array<string, array<string, array<string, Localidade>>> */
+    private array $porCodigo = [];
 
     /**
-     * @param list<Localidade> $localidades
-     * @param list<array{origem: string, codigoExterno?: string, nomeExterno?: string, localidadeId: string}> $equivalencias
+     * @param list<Localidade> $catalogo Localidades do contratante no escopo da busca.
+     * @param list<array{origem: string, codigoExterno: string, localidadeId: string}> $equivalencias
      */
-    public function __construct(
-        private readonly NormalizadorLocalidade $normalizador,
-        array $localidades = [],
-        array $equivalencias = [],
-    ) {
-        foreach ($localidades as $localidade) {
-            if (!$localidade instanceof Localidade) {
-                throw new \InvalidArgumentException('Catálogo contém item que não é localidade.');
+    public function __construct(array $catalogo = [], array $equivalencias = [])
+    {
+        $porId = [];
+        $contratanteId = null;
+        foreach ($catalogo as $localidade) {
+            $contratanteId ??= $localidade->contratanteId;
+            if (strcasecmp($contratanteId, $localidade->contratanteId) !== 0) {
+                throw new InvalidArgumentException('O catálogo deve pertencer a um único contratante.');
             }
+            $id = strtolower($localidade->id);
+            if (isset($porId[$id])) {
+                throw new InvalidArgumentException('Localidade duplicada no catálogo.');
+            }
+            $porId[$id] = $localidade;
+            $this->porNome[$localidade->nomeNormalizado][] = $localidade;
         }
-        $this->localidades = array_values($localidades);
-        $this->equivalencias = array_values($equivalencias);
+
+        foreach ($equivalencias as $equivalencia) {
+            $id = strtolower($equivalencia['localidadeId']);
+            if (!isset($porId[$id])) {
+                throw new InvalidArgumentException('A equivalência exige uma localidade do catálogo.');
+            }
+            $this->porCodigo[$equivalencia['origem']][$equivalencia['codigoExterno']][$id] = $porId[$id];
+        }
     }
 
-    public function corresponderLocalidade(
-        string $origem,
-        string $codigoExterno,
-        string $nome,
-    ): ResultadoCorrespondenciaLocalidade {
-        $origem = trim($origem);
-        $codigoExterno = trim($codigoExterno);
-        if ($origem === '') {
-            throw new \InvalidArgumentException('Origem da localidade é obrigatória.');
-        }
+    public function corresponderLocalidade(string $origem, string $codigoExterno, string $nome): ResultadoCorrespondenciaLocalidade
+    {
+        $candidatos = $this->porCodigo[$origem][$codigoExterno]
+            ?? $this->porNome[NormalizadorLocalidade::normalizar($nome)]
+            ?? [];
 
-        if ($codigoExterno !== '') {
-            $porCodigo = $this->candidatosEquivalencia($origem, $codigoExterno, null);
-            if ($porCodigo !== []) {
-                return $this->resultado($porCodigo);
-            }
-        }
-
-        $nomeNormalizado = $this->normalizador->normalizar($nome);
-        $porEquivalencia = $this->candidatosEquivalencia($origem, null, $nomeNormalizado);
-        if ($porEquivalencia !== []) {
-            return $this->resultado($porEquivalencia);
-        }
-
-        $candidatos = [];
-        foreach ($this->localidades as $localidade) {
-            if ($localidade->ativa() && $localidade->nomeNormalizado() === $nomeNormalizado) {
-                $candidatos[] = $localidade->id();
-            }
-        }
-
-        return $this->resultado($candidatos);
+        return new ResultadoCorrespondenciaLocalidade(...$candidatos);
     }
 
     /**
-     * @param list<array{enderecoId: string, tipoId: string, padrao: bool}> $vinculos
-     * @return list<array{enderecoId: string, tipoId: string, padrao: bool}>
+     * @param array<array{contratanteId: string, clienteId: string, enderecoId: string, tipoId: string, padrao: bool}> $vinculos
+     * @return array<array{contratanteId: string, clienteId: string, enderecoId: string, tipoId: string, padrao: bool}>
      */
     public function definirPadrao(array $vinculos, string $enderecoId, string $tipoId): array
     {
-        $encontrado = false;
-        $resultado = [];
-        foreach ($vinculos as $vinculo) {
-            foreach (['enderecoId', 'tipoId', 'padrao'] as $campo) {
-                if (!array_key_exists($campo, $vinculo)) {
-                    throw new \InvalidArgumentException("Vínculo de endereço sem {$campo}.");
+        $titular = null;
+        $selecionados = 0;
+        foreach ($vinculos as $indice => $vinculo) {
+            $dono = [strtolower($vinculo['contratanteId']), strtolower($vinculo['clienteId'])];
+            $titular ??= $dono;
+            if ($dono !== $titular) {
+                throw new InvalidArgumentException('Os vínculos devem pertencer ao mesmo contratante e Cliente.');
+            }
+            if (strcasecmp($vinculo['tipoId'], $tipoId) === 0) {
+                $padrao = strcasecmp($vinculo['enderecoId'], $enderecoId) === 0;
+                $vinculos[$indice]['padrao'] = $padrao;
+                if ($padrao) {
+                    $selecionados++;
                 }
             }
-
-            if ($vinculo['tipoId'] === $tipoId) {
-                $vinculo['padrao'] = $vinculo['enderecoId'] === $enderecoId;
-                $encontrado = $encontrado || $vinculo['padrao'];
-            }
-            $resultado[] = $vinculo;
         }
-        if (!$encontrado) {
-            throw new \InvalidArgumentException('Endereço não possui vínculo com o tipo informado.');
+        if ($selecionados !== 1) {
+            throw new InvalidArgumentException('Selecione exatamente um vínculo existente entre o endereço e o tipo.');
         }
 
-        return $resultado;
+        return $vinculos;
     }
 
-    /** @param array<string, mixed> $dados */
-    public function corrigir(EnderecoCliente $endereco, array $dados): EnderecoCliente
+    /** @param array<string, mixed> $alteracoes */
+    public function corrigir(EnderecoCliente $endereco, array $alteracoes): EnderecoCliente
     {
-        return $endereco->corrigir($dados);
+        return $endereco->corrigir($alteracoes);
     }
 
     /** @return array{EnderecoCliente, EnderecoCliente} */
     public function substituir(EnderecoCliente $anterior, EnderecoCliente $novo): array
     {
-        if (!$anterior->mesmoEscopo($novo)) {
-            throw new \InvalidArgumentException('Substituição exige endereços do mesmo Cliente.');
+        if (strcasecmp($anterior->contratanteId, $novo->contratanteId) !== 0
+            || strcasecmp($anterior->clienteId, $novo->clienteId) !== 0) {
+            throw new InvalidArgumentException('A substituição exige o mesmo contratante e Cliente.');
         }
-        if ($anterior->id() === $novo->id()) {
-            throw new \InvalidArgumentException('Substituição deve criar outra identidade de endereço.');
-        }
-        if ($novo->inicioEm() <= $anterior->inicioEm()) {
-            throw new \InvalidArgumentException('Novo endereço deve iniciar depois do anterior.');
+        if (strcasecmp($anterior->id, $novo->id) === 0) {
+            throw new InvalidArgumentException('A substituição exige um novo identificador de endereço.');
         }
 
-        return [$anterior->encerrarEm($novo->inicioEm()), $novo];
-    }
-
-    /** @return list<string> */
-    private function candidatosEquivalencia(string $origem, ?string $codigo, ?string $nomeNormalizado): array
-    {
-        $idsAtivos = [];
-        foreach ($this->localidades as $localidade) {
-            if ($localidade->ativa()) {
-                $idsAtivos[$localidade->id()] = true;
-            }
-        }
-
-        $candidatos = [];
-        foreach ($this->equivalencias as $equivalencia) {
-            if (($equivalencia['origem'] ?? null) !== $origem
-                || !isset($idsAtivos[$equivalencia['localidadeId'] ?? ''])
-            ) {
-                continue;
-            }
-            $corresponde = $codigo !== null
-                ? trim((string) ($equivalencia['codigoExterno'] ?? '')) === $codigo
-                : isset($equivalencia['nomeExterno'])
-                    && $this->normalizador->normalizar((string) $equivalencia['nomeExterno']) === $nomeNormalizado;
-            if ($corresponde) {
-                $candidatos[] = $equivalencia['localidadeId'];
-            }
-        }
-
-        return array_values(array_unique($candidatos));
-    }
-
-    /** @param list<string> $candidatos */
-    private function resultado(array $candidatos): ResultadoCorrespondenciaLocalidade
-    {
-        $candidatos = array_values(array_unique($candidatos));
-
-        return match (count($candidatos)) {
-            0 => ResultadoCorrespondenciaLocalidade::naoEncontrado(),
-            1 => ResultadoCorrespondenciaLocalidade::encontrado($candidatos[0]),
-            default => ResultadoCorrespondenciaLocalidade::ambiguo($candidatos),
-        };
+        return [$anterior->encerrarEm($novo->inicioEm), $novo];
     }
 }
