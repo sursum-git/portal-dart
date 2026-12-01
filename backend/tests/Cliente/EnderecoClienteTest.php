@@ -208,4 +208,20 @@ return static function (SuiteCore $suite): void {
             igual($troca, $anterior->fimEm);
         }
     });
+
+    $suite->adicionar('Endereço padrão sem data respeita a promoção futura de um endereço já vigente', static function () use ($endereco, $uuid): void {
+        $agora = new DateTimeImmutable();
+        $inicio = $agora->modify('-1 year');
+        $troca = $agora->modify('+1 year');
+        $tipo = $uuid(10);
+        $a = $endereco(['inicioEm' => $inicio, 'tipos' => [['tipoId' => $tipo, 'padrao' => true]]]);
+        $b = $endereco(['id' => $uuid(8), 'inicioEm' => $inicio, 'tipos' => [['tipoId' => $tipo, 'padrao' => false]]]);
+        $a = $a->comPadrao($tipo, false, $troca, null);
+        $b = $b->comPadrao($tipo, true, $troca, null);
+
+        $antes = $troca->modify('-1 microsecond');
+        igual([true, false], [$a->ehPadrao($tipo, $antes), $b->ehPadrao($tipo, $antes)]);
+        igual([false, true], [$a->ehPadrao($tipo, $troca), $b->ehPadrao($tipo, $troca)]);
+        igual([true, false], [$a->ehPadrao($tipo), $b->ehPadrao($tipo)], 'A deve continuar padrão até a promoção de B.');
+    });
 };

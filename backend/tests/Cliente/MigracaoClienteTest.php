@@ -279,7 +279,7 @@ return static function (SuiteCore $suite): void {
         });
     });
 
-    $suite->adicionar('Atualização 009 para 010 e 011 conserva vínculos já gravados e aceita reaplicação', static function (): void {
+    $suite->adicionar('Atualização de 009 até 012 conserva vínculos e períodos já gravados e aceita reaplicação', static function (): void {
         $banco = conectarBancoPersistenciaCliente();
         $esquema = 'mig_cliente_' . str_replace('-', '', uuidPersistenciaCliente($banco));
         $banco->exec("CREATE SCHEMA {$esquema}");
@@ -332,6 +332,23 @@ return static function (SuiteCore $suite): void {
                     FROM cliente_{$especie}_tipo")->fetch(PDO::FETCH_ASSOC);
                 igual(['total' => 2, 'preferidos' => 1, 'secundarios' => 1], $resumo);
             }
+            // Gravar preferências parciais ainda na 011 antes de atualizar o banco.
+            $historico = static function () use ($banco): array {
+                $linhas = [];
+                foreach (['endereco', 'contato'] as $especie) {
+                    $linhas[$especie] = $banco->query("SELECT cliente_{$especie}_id, periodos_preferencia::text
+                        FROM cliente_{$especie}_tipo ORDER BY cliente_{$especie}_id")->fetchAll(PDO::FETCH_ASSOC);
+                }
+                return $linhas;
+            };
+            foreach (['endereco' => 'padrao', 'contato' => 'principal'] as $especie => $marca) {
+                $banco->exec("UPDATE cliente_{$especie}_tipo SET periodos_preferencia = '{[2026-01-01T00:00:00Z,2026-03-01T00:00:00Z)}' WHERE {$marca}");
+                $banco->exec("UPDATE cliente_{$especie}_tipo SET periodos_preferencia = '{[2026-03-01T00:00:00Z,)}' WHERE NOT {$marca}");
+            }
+            $antes = $historico();
+            $aplicar(12);
+            $aplicar(12);
+            igual($antes, $historico(), 'Aplicar e reaplicar a migração 012 deve conservar cada período.');
         } finally {
             if ($banco->inTransaction()) {
                 $banco->rollBack();

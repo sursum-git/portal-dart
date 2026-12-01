@@ -384,4 +384,95 @@ return static function (SuiteCore $suite): void {
             igual('bloqueado', $escritor->query("SELECT comportamento FROM situacao_cliente WHERE id = '{$ids['situacao_ativa']}'")->fetchColumn());
         });
     });
+
+    foreach (['endereco' => 'padrao', 'contato' => 'principal'] as $especie => $marca) {
+        $suite->adicionar("Regravação legada de {$especie} falha no DELETE e conserva os titulares de janeiro e março", static function () use ($especie, $marca): void {
+            testarPersistenciaCliente(static function (PDO $banco) use ($especie, $marca): void {
+                $ids = prepararPersistenciaCliente($banco);
+                [, $cliente] = cenarioServicoCliente($banco, $ids);
+                $base = ['contratante_id' => $ids['contratante'], 'cliente_id' => $cliente];
+                $tipo = $ids['tipo_contato'];
+                if ($especie === 'endereco') {
+                    $tipo = uuidPersistenciaCliente($banco);
+                    inserirPersistenciaCliente($banco, 'tipo_endereco', ['id' => $tipo,
+                        'contratante_id' => $ids['contratante'], 'codigo' => 'entrega', 'nome' => 'Entrega']);
+                }
+                $tabela = "cliente_{$especie}_tipo";
+                $titular = "cliente_{$especie}_id";
+                $tipoId = "tipo_{$especie}_id";
+                $a = uuidPersistenciaCliente($banco);
+                $b = uuidPersistenciaCliente($banco);
+                $vinculosLegados = [];
+                foreach ([$a => '{[2026-01-01T00:00:00Z,2026-03-01T00:00:00Z)}', $b => '{[2026-03-01T00:00:00Z,)}'] as $id => $periodos) {
+                    $dados = $especie === 'endereco' ? ['pais_id' => $ids['pais'], 'logradouro' => 'Rua', 'numero' => '10']
+                        : ['meio' => 'email', 'valor' => 'fiscal@example.test'];
+                    inserirPersistenciaCliente($banco, "cliente_{$especie}", $base + $dados + [
+                        'id' => $id, 'inicio_em' => '2026-01-01T00:00:00Z', 'origem' => 'portal',
+                    ]);
+                    $legado = $base + [$titular => $id, $tipoId => $tipo, $marca => $id === $b ? 'true' : 'false'];
+                    $vinculosLegados[] = $legado;
+                    inserirPersistenciaCliente($banco, $tabela, $legado + ['periodos_preferencia' => $periodos]);
+                }
+
+                $repositorio = new RepositorioClientesPdo($banco);
+                $repositorio->salvar($repositorio->obter($ids['contratante'], $cliente));
+                $preferido = $banco->prepare("SELECT {$titular} FROM {$tabela}
+                    WHERE cliente_id = ? AND periodos_preferencia @> CAST(? AS timestamptz)");
+                $conferir = static function () use ($preferido, $cliente, $a, $b): void {
+                    foreach (['2026-01-01T00:00:00Z' => $a, '2026-03-01T00:00:00Z' => $b] as $data => $id) {
+                        $preferido->execute([$cliente, $data]);
+                        igual([$id], $preferido->fetchAll(PDO::FETCH_COLUMN));
+                    }
+                };
+                $conferir();
+
+                $banco->exec('SAVEPOINT gravacao_antiga');
+                $reinserindo = false;
+                try {
+                    $banco->prepare('UPDATE cliente SET versao = versao + 1 WHERE id = ?')->execute([$cliente]);
+                    $exclusao = "DELETE FROM {$tabela} WHERE contratante_id = ? AND cliente_id = ?";
+                    if ($especie === 'contato') {
+                        $apagar = $banco->prepare("{$exclusao} AND {$titular} = ?");
+                        foreach ([$a, $b] as $id) {
+                            $apagar->execute([$ids['contratante'], $cliente, $id]);
+                        }
+                    } else {
+                        $banco->prepare($exclusao)->execute([$ids['contratante'], $cliente]);
+                    }
+                    $reinserindo = true;
+                    foreach ($vinculosLegados as $legado) {
+                        inserirPersistenciaCliente($banco, $tabela, $legado);
+                    }
+                    throw new RuntimeException("A regravação sem períodos foi aceita em {$tabela}.");
+                } catch (PDOException $erro) {
+                    igual(false, $reinserindo, 'A proteção deve recusar a exclusão antes da reinserção.');
+                    igual('55000', $erro->getCode(), $erro->getMessage());
+                    verdadeiro(str_contains($erro->getMessage(), $tabela) && str_contains($erro->getMessage(), 'periodos_preferencia'),
+                        'A mensagem deve identificar o vínculo e o campo temporal.');
+                } finally {
+                    $banco->exec('ROLLBACK TO SAVEPOINT gravacao_antiga');
+                    $banco->exec('RELEASE SAVEPOINT gravacao_antiga');
+                }
+                $conferir();
+                $carregado = $repositorio->obter($ids['contratante'], $cliente);
+                igual(2, $carregado->versao());
+
+                // Uma falha de FK depois da limpeza do escritor atual também deve restaurar a revisão inteira.
+                $inexistente = uuidPersistenciaCliente($banco);
+                if ($especie === 'endereco') {
+                    $registro = $carregado->enderecos()[0];
+                    $extra = ['tipoId' => $inexistente, 'padrao' => false];
+                    $carregado->atualizarEndereco($registro->corrigir(['tipos' => [...$registro->tipos, $extra]]));
+                } else {
+                    $registro = $carregado->contatos()[0];
+                    $extra = ['tipo' => new TipoContato($inexistente, $ids['contratante'], 'extra', 'Extra', true), 'principal' => false];
+                    $carregado->atualizarContato($registro->corrigir(['tipos' => [...$registro->tipos, $extra]]));
+                }
+                $erro = lanca(PDOException::class, fn () => $repositorio->salvar($carregado));
+                igual('23503', $erro->getCode(), $erro->getMessage());
+                igual(2, $repositorio->obter($ids['contratante'], $cliente)->versao());
+                $conferir();
+            });
+        });
+    }
 };
