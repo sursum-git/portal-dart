@@ -25,6 +25,27 @@ function executarFrontCliente(string $rota, array $ambiente): array
     return json_decode($saida, true, flags: JSON_THROW_ON_ERROR);
 }
 
+
+/** Simula uma linha produzida pela migração 014, sem gravar novamente o Cliente. */
+function instalarReciboAntigoCliente(PDO $banco, array $ids, string $chave, string $hash): void
+{
+    $consulta = $banco->prepare('DELETE FROM idempotencia_http_cliente WHERE contratante_id = ? AND chave = ?
+        RETURNING contratante_id, usuario_id, unidade_id, operacao, chave, permissoes, status, cabecalhos, corpo');
+    $consulta->execute([$ids['contratante'], $chave]);
+    $linha = $consulta->fetch(PDO::FETCH_ASSOC);
+    verdadeiro(is_array($linha));
+    $linha['hash_carga'] = $hash;
+    inserirPersistenciaCliente($banco, 'idempotencia_http_cliente', $linha);
+}
+
+function versaoReciboAntigoCliente(PDO $banco, array $ids, string $chave): int
+{
+    $consulta = $banco->prepare("SELECT to_jsonb(r)->>'versao_hash' FROM idempotencia_http_cliente r
+        WHERE contratante_id = ? AND chave = ?");
+    $consulta->execute([$ids['contratante'], $chave]);
+    return (int) $consulta->fetchColumn();
+}
+
 return static function (SuiteCore $suite): void {
     foreach (['ausente' => '', 'curto' => 'curto'] as $caso => $segredo) {
         $suite->adicionar("HTTP falha fechado com segredo {$caso}", static function () use ($segredo): void {
@@ -434,7 +455,8 @@ return static function (SuiteCore $suite): void {
                 'estadoId' => $estado, 'logradouro' => 'Rua', 'numero' => '12'])->status);
             $rota .= '/' . $registro;
             igual(200, $enviar('PATCH', $rota, ['versao' => 2, 'cidadeId' => $cidade])->status);
-            foreach ([['estadoId' => null], ['semNumero' => true], ['inventado' => 'x']] as $invalido) {
+            foreach ([['estadoId' => null], ['bairroId' => uuidPersistenciaCliente($banco), 'estadoId' => null],
+                      ['semNumero' => true], ['inventado' => 'x']] as $invalido) {
                 igual(422, $enviar('PATCH', $rota, ['versao' => 3] + $invalido)->status);
             }
             igual(200, $enviar('PATCH', $rota, ['versao' => 3, 'semNumero' => true, 'numero' => null])->status);
@@ -467,6 +489,130 @@ return static function (SuiteCore $suite): void {
             igual('pendente', $estados[$b]);
             verdadeiro($consultas <= 1, "Consultas de conflitos: $consultas.");
         });
+    });
+
+    $suite->adicionar('Recibo 014 de carga inequívoca recupera a resposta e é promovido uma vez', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            $http = prepararControladorHttpCliente($banco, $ids, ['criar']);
+            $chave = uuidPersistenciaCliente($banco);
+            $cab = ['Idempotency-Key' => $chave];
+            $dados = ['nomeAbreviado' => 'Legado', 'razaoSocial' => 'Legado Ltda', 'unidadeId' => $ids['unidade']];
+            $original = chamarApiRevisao($banco, $http, 'POST', '', $dados, $cab);
+            igual(201, $original->status);
+            igual(2, versaoReciboAntigoCliente($banco, $ids, $chave));
+            instalarReciboAntigoCliente($banco, $ids, $chave, hash('sha256', json_encode($dados, JSON_THROW_ON_ERROR)));
+            igual(1, versaoReciboAntigoCliente($banco, $ids, $chave));
+            $outra = chamarApiRevisao($banco, $http, 'POST', '', ['nomeAbreviado' => 'Divergente'] + $dados, $cab);
+            igual(409, $outra->status);
+            igual(1, versaoReciboAntigoCliente($banco, $ids, $chave));
+            $repetida = chamarApiRevisao($banco, $http, 'POST', '', array_reverse($dados, true), $cab);
+            igual(201, $repetida->status);
+            igual($original->corpo, $repetida->corpo);
+            igual($original->cabecalhos, $repetida->cabecalhos);
+            igual(2, versaoReciboAntigoCliente($banco, $ids, $chave));
+            igual(1, count(historicoPersistenciaCliente($banco, $original->corpo['id'])));
+        });
+    });
+
+    $suite->adicionar('Recibo 014 que perdeu o tipo do objeto nunca escolhe o primeiro reenvio', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            $http = prepararControladorHttpCliente($banco, $ids, ['criar']);
+            $chave = uuidPersistenciaCliente($banco);
+            $cab = ['Idempotency-Key' => $chave];
+            $dados = ['nomeAbreviado' => 'Legado', 'razaoSocial' => 'Legado Ltda', 'unidadeId' => $ids['unidade']];
+            $original = chamarApiRevisao($banco, $http, 'POST', '', ['extensao' => [(object) []]] + $dados, $cab);
+            igual(201, $original->status);
+            // A fronteira R1 serializava tanto [{}] quanto [[]] como [[]].
+            $hashV1 = hash('sha256', json_encode(['extensao' => [[]]] + $dados, JSON_THROW_ON_ERROR));
+            instalarReciboAntigoCliente($banco, $ids, $chave, $hashV1);
+            foreach ([[[]], [(object) []], [[]]] as $semProva) {
+                $resposta = chamarApiRevisao($banco, $http, 'POST', '', ['extensao' => $semProva] + $dados, $cab);
+                igual(409, $resposta->status);
+                igual('recibo_legado_ambiguo', $resposta->corpo['codigo']);
+            }
+            igual(1, versaoReciboAntigoCliente($banco, $ids, $chave));
+            igual(1, count(historicoPersistenciaCliente($banco, $original->corpo['id'])));
+            $q = $banco->prepare('SELECT count(*) FROM cliente WHERE contratante_id = ?');
+            $q->execute([$ids['contratante']]);
+            igual(1, (int) $q->fetchColumn());
+        });
+    });
+
+    $suite->adicionar('Inclusão e substituição rejeitam chaves desconhecidas nos vínculos internos', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            [, $id] = cenarioServicoCliente($banco, $ids);
+            $http = prepararControladorHttpCliente($banco, $ids, ['alterar']);
+            $tipoEndereco = uuidPersistenciaCliente($banco);
+            inserirPersistenciaCliente($banco, 'tipo_endereco', ['id' => $tipoEndereco, 'contratante_id' => $ids['contratante'],
+                'codigo' => 'postal', 'nome' => 'Postal']);
+            $versao = 1;
+            foreach ([
+                ['contatos', ['meio' => 'email', 'valor' => 'x@example.test'], 'finalidades',
+                    ['tipoContatoId' => $ids['tipo_contato'], 'principal' => false], 'princial'],
+                ['enderecos', ['paisId' => $ids['pais'], 'logradouro' => 'Rua', 'numero' => '5'], 'tipos',
+                    ['tipoId' => $tipoEndereco, 'padrao' => false], 'padao'],
+            ] as [$colecao, $cadastro, $campo, $vinculo, $erro]) {
+                $rota = '/' . $id . '/' . $colecao;
+                $filho = uuidPersistenciaCliente($banco);
+                $incluir = fn ($rota, $dados) => chamarApiRevisao($banco, $http, 'POST', $rota,
+                    $dados + ['unidadeId' => $ids['unidade']], ['Idempotency-Key' => uuidPersistenciaCliente($banco)]);
+                $dados = $cadastro + ['id' => $filho, 'versao' => $versao, 'inicioEm' => '2026-01-01T00:00:00Z'];
+                $errado = [array_key_first($vinculo) => reset($vinculo), $erro => true];
+                igual(422, $incluir($rota, $dados + [$campo => [$errado]])->status);
+                igual(201, $incluir($rota, $dados + [$campo => [$vinculo]])->status);
+                $versao++;
+                $substituir = $cadastro + ['id' => uuidPersistenciaCliente($banco), 'versao' => $versao, 'inicioEm' => '2026-02-01T00:00:00Z'];
+                igual(422, $incluir("$rota/$filho/substituicoes", $substituir + [$campo => [$vinculo + [$erro => true]]])->status);
+                $correcao = chamarApiRevisao($banco, $http, 'PATCH', "$rota/$filho", [
+                    'unidadeId' => $ids['unidade'], 'versao' => $versao, $campo => [$errado]],
+                    ['Idempotency-Key' => uuidPersistenciaCliente($banco)]);
+                igual(422, $correcao->status);
+            }
+            igual(3, count(historicoPersistenciaCliente($banco, $id)));
+        });
+    });
+
+    $suite->adicionar('HTTP rejeita números sem representação antes de interpretar a carga', static function (): void {
+        $reserva = stream_socket_server('tcp://127.0.0.1:0');
+        $endereco = stream_socket_get_name($reserva, false);
+        fclose($reserva);
+        $porta = (int) substr(strrchr($endereco, ':'), 1);
+        $processo = proc_open([PHP_BINARY, '-S', $endereco, __DIR__ . '/../../public/index.php'],
+            [1 => ['file', '/dev/null', 'a'], 2 => ['file', '/dev/null', 'a']], $canais);
+        try {
+            for ($tentativa = 0; $tentativa < 100; $tentativa++) {
+                $pronto = @fsockopen('127.0.0.1', $porta, $errno, $erro, 0.2);
+                if ($pronto) { fclose($pronto); break; }
+                usleep(10000);
+            }
+            $enviar = static function (string $valor) use ($endereco): array {
+                $contexto = stream_context_create(['http' => ['method' => 'POST', 'ignore_errors' => true,
+                    'header' => "Content-Type: application/json\r\nConnection: close\r\n",
+                    'content' => '{"valor":' . $valor . '}', 'timeout' => 5]]);
+                $saida = file_get_contents("http://$endereco/api/clientes", false, $contexto);
+                $cabecalhos = http_get_last_response_headers();
+                preg_match('/^HTTP\/\S+ (\d+)/', $cabecalhos[0], $codigo);
+                return [(int) $codigo[1], json_decode($saida, true, flags: JSON_THROW_ON_ERROR)];
+            };
+            foreach (['9223372036854775808', '9223372036854775809', '-9223372036854775809',
+                      '0.10000000000000001', '9007199254740993.0', '1e-9999'] as $numero) {
+                [$status, $erro] = $enviar($numero);
+                igual(422, $status, $numero);
+                igual('numero_json_invalido', $erro['codigo']);
+                verdadeiro(is_string($erro['correlacao']));
+            }
+            foreach (['9223372036854775807', '-9223372036854775808', '0.1', '0.1000', '1e-4',
+                      '"9223372036854775808"', '"texto com \\"9223372036854775809\\""'] as $valido) {
+                [$status] = $enviar($valido);
+                igual(401, $status, "$valido deveria chegar à autenticação.");
+            }
+        } finally {
+            proc_terminate($processo);
+            proc_close($processo);
+        }
     });
 
 };

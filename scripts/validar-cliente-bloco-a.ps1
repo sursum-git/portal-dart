@@ -109,6 +109,12 @@ try {
         $estrutura = ',"extensao":[{},[],{"campos":{"a":"1","b":1,"c":true,"d":null}}]}'
         $corpo = $baseCriacao + $estrutura
         $cabecalhos['Idempotency-Key'] = [Guid]::NewGuid().ToString()
+        foreach ($numeroGrande in @('9223372036854775808', '9223372036854775809')) {
+            $cargaNumerica = $baseCriacao + ',"extensao":' + $numeroGrande + '}'
+            $imprecisa = Invoke-WebRequest -Uri $urlClientes -Method Post -Headers $cabecalhos -ContentType 'application/json' -Body $cargaNumerica -SkipHttpErrorCheck
+            Exigir ($imprecisa.StatusCode -eq 422 -and ($imprecisa.Content | ConvertFrom-Json).codigo -eq 'numero_json_invalido') 'Inteiro fora da faixa foi aceito ou reservado.'
+        }
+        # A criação com o mesmo UUID e a mesma chave comprova que as rejeições não gravaram Cliente nem recibo.
         $criacao = Invoke-WebRequest -UseBasicParsing -Uri $urlClientes -Method Post -Headers $cabecalhos -ContentType 'application/json' -Body $corpo
         Exigir ($criacao.StatusCode -eq 201) 'A criação autenticada de Cliente não retornou HTTP 201.'
         Exigir (-not [string]::IsNullOrWhiteSpace([string]$criacao.Headers['X-Correlacao'])) 'A criação não retornou X-Correlacao.'
@@ -167,6 +173,13 @@ try {
                 @('enderecos', 'patch', @{ cidadeId = $uuid }, $true),
                 @('enderecos', 'patch', @{ cidadeId = $uuid; estadoId = $null }, $false),
                 @('enderecos', 'patch', @{ bairroId = $uuid; cidadeId = $null }, $false),
+                @('enderecos', 'patch', @{ bairroId = $uuid; estadoId = $null }, $false),
+                @('contatos', 'patch', @{ finalidades = @(@{ tipoContatoId = $uuid; princial = $true }) }, $false),
+                @('enderecos', 'patch', @{ tipos = @(@{ tipoId = $uuid; padao = $true }) }, $false),
+                @('contatos', 'post', @{ inicioEm = $inicio; meio = 'email'; valor = 'a@example.test'; finalidades = @(@{ tipoContatoId = $uuid; princial = $true }) }, $false),
+                @('contatos', 'post', @{ inicioEm = $inicio; meio = 'email'; valor = 'a@example.test'; finalidades = @(@{ tipoContatoId = $uuid; principal = $true }) }, $true),
+                @('enderecos', 'post', @{ inicioEm = $inicio; paisId = $uuid; logradouro = 'Rua'; semNumero = $true; tipos = @(@{ tipoId = $uuid; padao = $true }) }, $false),
+                @('enderecos', 'post', @{ inicioEm = $inicio; paisId = $uuid; logradouro = 'Rua'; semNumero = $true; tipos = @(@{ tipoId = $uuid; padrao = $true }) }, $true),
                 @('enderecos', 'patch', @{ semNumero = $true; numero = '7' }, $false),
                 @('enderecos', 'patch', @{}, $false),
                 @('documentos', 'post', @{ inicioEm = $inicio; valor = '123' }, $true),
