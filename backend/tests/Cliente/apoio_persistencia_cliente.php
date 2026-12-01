@@ -119,3 +119,61 @@ function prepararPersistenciaCliente(PDO $banco, string $nome = 'A'): array
 
     return $ids;
 }
+
+
+/**
+ * @param list<string> $operacoes
+ * @return array{controlador: \Portal\Comercial\Cliente\Aplicacao\ControladorClientes, cabecalhos: array<string, string>}
+ */
+function prepararControladorHttpCliente(
+    PDO $banco,
+    array $ids,
+    array $operacoes = ['consultar'],
+    bool $concederOutraUnidade = false,
+): array {
+    $diretorio = new \Portal\Core\Seguranca\DiretorioIdentidade();
+    $diretorio->criarContratante($ids['contratante'], 'Contratante HTTP');
+    $diretorio->criarUnidade($ids['unidade'], $ids['contratante'], 'Unidade HTTP', null);
+    $diretorio->criarUnidade($ids['outra_unidade'], $ids['contratante'], 'Outra unidade HTTP', null);
+    $grupoId = uuidPersistenciaCliente($banco);
+    $diretorio->criarGrupo($grupoId, $ids['contratante'], 'Clientes HTTP');
+    foreach ($operacoes as $operacao) {
+        $diretorio->adicionarPermissao(
+            $grupoId,
+            new \Portal\Core\Seguranca\Permissao('cliente', $operacao, $ids['unidade']),
+        );
+    }
+    $diretorio->criarUsuario($ids['usuario'], $ids['contratante'], 'Usuário HTTP');
+    $diretorio->vincularGrupo($ids['usuario'], $grupoId);
+    $diretorio->concederUnidade($ids['usuario'], $ids['unidade']);
+    if ($concederOutraUnidade) {
+        $diretorio->concederUnidade($ids['usuario'], $ids['outra_unidade']);
+    }
+
+    $agora = 1_796_143_200;
+    $tokens = new \Portal\Core\Seguranca\ServicoTokenJwt(
+        'segredo-http-clientes-com-mais-de-32-caracteres',
+        static fn (): int => $agora,
+    );
+    $extrator = new \Portal\Core\Seguranca\ExtratorContextoAcessoHttp($tokens, $diretorio);
+    $repositorio = new \Portal\Comercial\Cliente\Infraestrutura\RepositorioClientesPdo($banco);
+    $servico = new \Portal\Comercial\Cliente\Aplicacao\ServicoClientes(
+        $banco,
+        $repositorio,
+        new \Portal\Core\Seguranca\Autorizador(),
+        new \Portal\Core\Confiabilidade\RegistradorAuditoriaPdo($banco),
+    );
+    $controlador = new \Portal\Comercial\Cliente\Aplicacao\ControladorClientes(
+        $banco,
+        $servico,
+        $extrator,
+        static fn (): string => uuidPersistenciaCliente($banco),
+        static fn (): DateTimeImmutable => new DateTimeImmutable('2026-12-01T12:00:00-03:00'),
+    );
+    $token = $tokens->emitir($ids['usuario'], $ids['contratante']);
+
+    return [
+        'controlador' => $controlador,
+        'cabecalhos' => ['Authorization' => 'Bearer ' . $token],
+    ];
+}
