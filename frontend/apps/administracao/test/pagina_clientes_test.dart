@@ -16,7 +16,7 @@ final class _RemotoWidget implements FonteRemotaClientes {
       codigoErpPadrao: 'ERP-1',
       situacaoPadraoId: 'sit-1',
       versao: 1,
-      situacaoIntegracao: SituacaoIntegracaoCliente.pendente,
+      situacaoIntegracao: SituacaoIntegracaoCliente.sincronizado,
     ),
   ];
 
@@ -42,7 +42,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Alfa'), findsOneWidget);
-    expect(find.text('Pendente'), findsOneWidget);
+    expect(find.text('Sincronizado'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('busca-clientes')), 'inexistente');
     await tester.pump();
     expect(find.text('Nenhum cliente encontrado.'), findsOneWidget);
