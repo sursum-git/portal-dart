@@ -256,12 +256,17 @@ return static function (SuiteCore $suite): void {
                 'momento' => '2027-01-01T00:00:00Z']);
             igual(200, $escolha->status);
             igual(false, $escolha->corpo['contatos'][0]['finalidades'][0]['principal']);
+            $indevida = $http['controlador']->rotear('PATCH', $rota . '/contatos/' . $contato, $http['cabecalhos'], [], [
+                'unidadeId' => $ids['unidade'], 'versao' => 3,
+                'finalidades' => [['tipoContatoId' => $ids['tipo_contato'], 'principal' => true]],
+            ], uuidPersistenciaCliente($banco));
+            igual(422, $indevida->status);
             $endereco = uuidPersistenciaCliente($banco);
             $tipo = uuidPersistenciaCliente($banco);
             inserirPersistenciaCliente($banco, 'tipo_endereco', ['id' => $tipo, 'contratante_id' => $ids['contratante'],
                 'codigo' => 'fiscal', 'nome' => 'Fiscal']);
             igual(201, $enviar('/enderecos', ['versao' => 3, 'id' => $endereco, 'paisId' => $ids['pais'],
-                'inicioEm' => $inicio, 'logradouro' => 'Rua', 'tipos' => [['tipoId' => $tipo, 'padrao' => false]]])->status);
+                'inicioEm' => $inicio, 'logradouro' => 'Rua', 'numero' => '10', 'tipos' => [['tipoId' => $tipo, 'padrao' => false]]])->status);
             $escolha = $enviar('/enderecos/' . $endereco . '/padrao', ['versao' => 4, 'tipoId' => $tipo]);
             igual(200, $escolha->status);
             igual(true, $escolha->corpo['enderecos'][0]['tipos'][0]['padrao']);
