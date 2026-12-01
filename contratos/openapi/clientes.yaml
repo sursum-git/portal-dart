@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Cadastro de Clientes
-  version: 0.2.0
+  version: 0.3.0
   description: API autenticada do cadastro de Clientes por contratante, com concorrência otimista e suporte offline.
   license:
     name: Proprietária
@@ -134,6 +134,29 @@ paths:
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+    post:
+      operationId: habilitarUnidadeCliente
+      summary: Habilita a unidade do vínculo com controle de versão
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/HabilitacaoUnidadeCliente'}
+      responses:
+        '200':
+          description: Vínculo atualizado
+          headers:
+            X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+            X-Versao: {$ref: '#/components/headers/Versao'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Cliente'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+        '422': {$ref: '#/components/responses/erroValidacao'}
   /api/clientes/{id}/documentos:
     parameters:
       - {$ref: '#/components/parameters/ClienteId'}
@@ -500,6 +523,92 @@ paths:
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+  /api/clientes/{id}/contatos/{registroId}/principal:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+      - {$ref: '#/components/parameters/RegistroId'}
+    post:
+      operationId: definirContatoPrincipalCliente
+      summary: Define o contato principal para a finalidade no instante informado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PreferenciaCliente'}
+      responses:
+        '200':
+          description: Preferência registrada
+          headers:
+            X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+            X-Versao: {$ref: '#/components/headers/Versao'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Cliente'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+        '422': {$ref: '#/components/responses/erroValidacao'}
+  /api/clientes/{id}/enderecos/{registroId}/padrao:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+      - {$ref: '#/components/parameters/RegistroId'}
+    post:
+      operationId: definirEnderecoPadraoCliente
+      summary: Define o endereço padrão para o tipo no instante informado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PreferenciaCliente'}
+      responses:
+        '200':
+          description: Preferência registrada
+          headers:
+            X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+            X-Versao: {$ref: '#/components/headers/Versao'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Cliente'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+        '422': {$ref: '#/components/responses/erroValidacao'}
+  /api/clientes/catalogos/{catalogo}/{registroId}:
+    parameters:
+      - name: catalogo
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [situacoes, tipos-documento, tipos-endereco, tipos-contato, aplicativos-comunicacao, paises, estados, cidades, bairros]
+      - {$ref: '#/components/parameters/RegistroId'}
+    put:
+      operationId: manterItemCatalogoCliente
+      summary: Cria ou altera um item com a permissão manter_catalogo e a versão esperada
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ManutencaoCatalogoCliente'}
+      responses:
+        '200':
+          description: Item gravado e auditado
+          headers:
+            X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+            X-Versao: {$ref: '#/components/headers/Versao'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+        '422': {$ref: '#/components/responses/erroValidacao'}
 components:
   headers:
     Correlacao:
@@ -626,6 +735,40 @@ components:
         razaoSocial: {type: string, minLength: 1, maxLength: 255}
         codigoErpPadrao: {type: [string, 'null'], maxLength: 120}
         situacaoPadraoId: {type: string, format: uuid}
+    HabilitacaoUnidadeCliente:
+      allOf:
+        - {$ref: '#/components/schemas/UnidadeCliente'}
+        - type: object
+          required: [versao]
+          properties:
+            versao: {type: integer, minimum: 1}
+    PreferenciaCliente:
+      type: object
+      required: [versao, unidadeId, tipoId]
+      properties:
+        unidadeId: {type: string, format: uuid}
+        versao: {type: integer, minimum: 1}
+        tipoId: {type: string, format: uuid}
+        momento: {type: string, format: date-time, description: Início da preferência. O padrão é o instante atual.}
+    ManutencaoCatalogoCliente:
+      type: object
+      required: [versao, unidadeId]
+      description: Informe somente os campos do catálogo selecionado. A versão inicial é zero.
+      additionalProperties: false
+      properties:
+        versao: {type: integer, minimum: 0}
+        unidadeId: {type: string, format: uuid}
+        nome: {type: string}
+        codigo: {type: string}
+        comportamento: {type: string}
+        ativo: {type: boolean}
+        mascara: {type: [string, 'null']}
+        enviar_com_mascara: {type: boolean}
+        valor_padrao: {type: [string, 'null']}
+        pais_id: {type: string, format: uuid}
+        estado_id: {type: string, format: uuid}
+        cidade_id: {type: string, format: uuid}
+        codigo_ibge: {type: [string, 'null']}
     UnidadeCliente:
       type: object
       required: [unidadeId]
@@ -670,6 +813,14 @@ components:
         longitude: {type: [number, 'null'], minimum: -180, maximum: 180}
         inicioEm: {type: string, format: date-time}
         fimEm: {type: [string, 'null'], format: date-time}
+        tipos:
+          type: array
+          items:
+            type: object
+            required: [tipoId]
+            properties:
+              tipoId: {type: string, format: uuid}
+              padrao: {type: boolean, default: false}
     EnderecoCliente:
       allOf:
         - {$ref: '#/components/schemas/InclusaoEnderecoCliente'}
@@ -719,6 +870,7 @@ components:
         id: {type: string, format: uuid}
         nome: {type: string}
         codigo: {type: [string, 'null']}
+        versao: {type: integer, minimum: 0}
     Erro:
       type: object
       required: [codigo, mensagem, correlacao]

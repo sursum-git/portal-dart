@@ -139,7 +139,8 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - A revisão isolada em `10d9820` passou com 166 testes JUnit. A execução anterior do Bloco A passou com 156, incluindo o smoke HTTP. [Revisão isolada](https://github.com/sursum-git/portal-dart/actions/runs/46690388449) · [Bloco A antes da reconciliação](https://github.com/sursum-git/portal-dart/actions/runs/46691442776)
 - Na integração definitiva a numeração mantém 009 para o cadastro e 010 para a integração ERP. As migrações de preferências da revisão isolada (010–012) passam a 011–013, respectivamente. A 011 cria as vigências, a 012 conserva os períodos de preferência e a 013 protege a regravação de vínculos com histórico. Antes de aplicar a 013, implantar o gravador da rodada 4 em **todas** as instâncias e processos que gravam Clientes. Um gravador antigo que tente excluir um vínculo com histórico recebe SQLSTATE `55000`.
 - As escolhas de contato principal e endereço padrão usam a data da consulta. Uma troca futura só passa a valer na fronteira agendada. O repositório regrava os vínculos e seus períodos na mesma transação. Nesta branch de validação isolada, o teste usa a sequência original 009–012. Na integração definitiva, o teste percorre o caminho de atualização a partir da 009 e reaplica os arquivos em ordem.
-- A validação integrada da revisão ocorre na branch `integration/task6-bloco-a`.
+- O controlador usa as operações de situação, unidade, preferência, catálogo, correção e substituição com versão otimista. O PATCH misto mantém um único incremento e uma única auditoria. O smoke autenticado cobre também a alteração cadastral e a repetição com versão vencida.
+- A execução [#56](https://github.com/sursum-git/portal-dart/actions/runs/46694379624) reproduziu cinco falhas HTTP antes da adaptação (135/140 testes PHP). A validação integrada da revisão ocorre na branch `integration/task6-bloco-a`.
 
 ## Próximo passo
 

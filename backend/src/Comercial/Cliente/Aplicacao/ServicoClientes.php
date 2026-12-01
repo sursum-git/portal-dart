@@ -142,22 +142,48 @@ final readonly class ServicoClientes
         MetadadosOperacao $metadados,
     ): Cliente {
         return $this->modificar($contexto, $clienteId, $unidadeId, $versaoEsperada, 'alterar', $metadados,
-            static function (Cliente $cliente) use ($dados): void {
-                if (!$dados || array_diff(array_keys($dados), ['nomeAbreviado', 'razaoSocial', 'codigoErpPadrao'])) {
-                    throw new InvalidArgumentException('Campos de alteração cadastral inválidos.');
+            fn (Cliente $cliente) => $this->aplicarDadosCadastrais($cliente, $dados));
+    }
+
+    /** O cliente HTTP pode reenviar a situação atual junto dos campos cadastrais. */
+    public function alterarCadastroESituacao(
+        ContextoAcesso $contexto,
+        string $clienteId,
+        string $unidadeId,
+        int $versaoEsperada,
+        array $dados,
+        SituacaoCliente $situacao,
+        MetadadosOperacao $metadados,
+    ): Cliente {
+        return $this->modificar($contexto, $clienteId, $unidadeId, $versaoEsperada, 'alterar', $metadados,
+            function (Cliente $cliente) use ($contexto, $unidadeId, $dados, $situacao): void {
+                if (strcasecmp($cliente->situacao()->id(), $situacao->id()) !== 0) {
+                    $this->exigir($contexto, 'alterar_situacao', $cliente->contratanteId(), $unidadeId);
+                    $cliente->alterarSituacao($situacao);
                 }
-                if (array_key_exists('nomeAbreviado', $dados) || array_key_exists('razaoSocial', $dados)) {
-                    $nome = array_key_exists('nomeAbreviado', $dados) ? $dados['nomeAbreviado'] : $cliente->nomeAbreviado();
-                    $razao = array_key_exists('razaoSocial', $dados) ? $dados['razaoSocial'] : $cliente->razaoSocial();
-                    if (!is_string($nome) || !is_string($razao)) {
-                        throw new InvalidArgumentException('Informe o nome abreviado e a razão social.');
-                    }
-                    $cliente->completarDados($nome, $razao);
-                }
-                if (array_key_exists('codigoErpPadrao', $dados)) {
-                    $cliente->alterarCodigoErpPadrao($dados['codigoErpPadrao']);
-                }
+                $this->aplicarDadosCadastrais($cliente, $dados);
             });
+    }
+
+    private function aplicarDadosCadastrais(Cliente $cliente, array $dados): void
+    {
+        if (!$dados || array_diff(array_keys($dados), ['nomeAbreviado', 'razaoSocial', 'codigoErpPadrao'])) {
+            throw new InvalidArgumentException('Campos de alteração cadastral inválidos.');
+        }
+        if (array_key_exists('nomeAbreviado', $dados) || array_key_exists('razaoSocial', $dados)) {
+            $nome = array_key_exists('nomeAbreviado', $dados) ? $dados['nomeAbreviado'] : $cliente->nomeAbreviado();
+            $razao = array_key_exists('razaoSocial', $dados) ? $dados['razaoSocial'] : $cliente->razaoSocial();
+            if (!is_string($nome) || !is_string($razao)) {
+                throw new InvalidArgumentException('Informe o nome abreviado e a razão social.');
+            }
+            $cliente->completarDados($nome, $razao);
+        }
+        if (array_key_exists('codigoErpPadrao', $dados)) {
+            if ($dados['codigoErpPadrao'] !== null && !is_string($dados['codigoErpPadrao'])) {
+                throw new InvalidArgumentException('O código ERP deve ser texto ou nulo.');
+            }
+            $cliente->alterarCodigoErpPadrao($dados['codigoErpPadrao']);
+        }
     }
 
     public function habilitarUnidade(
@@ -226,6 +252,18 @@ final readonly class ServicoClientes
                 $corrigido = (new ServicoDocumentosCliente())->corrigir($cliente->documento($registroId), $valor);
                 $cliente->atualizarDocumento($corrigido);
             });
+    }
+
+    /** Prepara valores herdados de uma substituição. A gravação confere novamente a versão. */
+    public function consultarParaSubstituicao(
+        ContextoAcesso $contexto, string $clienteId, string $unidadeId, int $versaoEsperada,
+    ): Cliente {
+        $this->exigir($contexto, 'alterar', $contexto->contratanteId, $unidadeId);
+        $cliente = $this->repositorio->obter($contexto->contratanteId, $clienteId);
+        if ($cliente->versao() !== $versaoEsperada) {
+            throw new ConflitoVersao('A versão informada para o Cliente está desatualizada.');
+        }
+        return $cliente;
     }
 
     public function substituirDocumento(
