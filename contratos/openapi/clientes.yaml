@@ -1328,7 +1328,7 @@ components:
           properties:
             codigo:
               type: string
-              enum: [conflito_versao, conflito_dados, catalogo_em_uso, conflito_idempotencia, recibo_legado_ambiguo, operacao_em_andamento]
+              enum: [conflito_versao, conflito_dados, catalogo_em_uso, conflito_idempotencia, recibo_legado_ambiguo, legado_inconclusivo, operacao_em_andamento]
     Erro:
       type: object
       required: [codigo, mensagem, correlacao]
