@@ -91,6 +91,8 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 
 - A revisão da Task 0 verificou a publicação atômica do PHPUnit, com exceções e XML incompleto registrados como falhas. A análise Flutter e o lint OpenAPI também passam a gerar JUnit com diagnóstico. Os cenários de revisão foram validados com o teste portátil em scripts/tests.
 
+- O GitHub Actions da Task 0 apontou o import Material descontinuado no Flutter 3.50.1. Administração e componentes visuais migraram para material_ui ^1.1.0, com lockfiles gerados por resolução real do Dart. O novo teste de arquitetura detecta imports legados e dependências ausentes. Regressão PHP 21/21 e PHPUnit 27/27 passaram. A confirmação da esteira com a migração segue pendente.
+
 ## Próximo passo
 
 Validar a suíte integral em um ambiente com Docker ativo e SDK Flutter gravável, e conferir os resultados do GitHub Actions. Depois, iniciar a implementação do Bloco A de Cliente pela Task 1.
