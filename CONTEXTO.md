@@ -14,11 +14,11 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Core, fases 0 a 7 | Pronto tecnicamente e validado em conjunto | `docs/validacoes/fases-0-a-7.md` |
 | Ambiente local | Docker, PostgreSQL, Valkey e backend já validados. PostgreSQL local indisponível durante a Task 3 | `scripts/iniciar-ambiente-local.ps1` |
 | Testes do core | 20 testes PHP, 0 falhas; 2 testes Dart aprovados | `docs/validacoes/fases-0-a-7.md` |
-| Suíte cumulativa | Validada no GitHub Actions. 159 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #57](https://github.com/sursum-git/portal-dart/actions/runs/46695100088) |
+| Suíte cumulativa | Validada no GitHub Actions. 162 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #64](https://github.com/sursum-git/portal-dart/actions/runs/46697273732) |
 | Tema visual | Publicação, troca automática e reversão validadas | `docs/validacoes/fase-0.md` |
 | Fase 8 | Em execução; Bloco A de Cliente concluído e validado tecnicamente, com validação humana pendente | `docs/validacoes/fase-8.md` |
 | Cliente — Bloco A | Tasks 1 a 9 concluídas; backend, API, Flutter, offline e smoke HTTP autenticado validados | `scripts/validar-cliente-bloco-a.ps1` e [GitHub Actions #52](https://github.com/sursum-git/portal-dart/actions/runs/46691442776) |
-| Cliente — Bloco B | Task 1 concluída: esquema PostgreSQL e contrato OpenAPI da integração ERP | `backend/migrations/010_criar_integracao_cliente.sql` e [GitHub Actions #57](https://github.com/sursum-git/portal-dart/actions/runs/46695100088) |
+| Cliente — Bloco B | Tasks 1 e 2 concluídas: esquema, contrato e identificação segura dos registros do ERP | `backend/src/Comercial/Cliente/Integracao` e [GitHub Actions #64](https://github.com/sursum-git/portal-dart/actions/runs/46697273732) |
 | Git local | Commit-base `9d74618`; branch isolada `feature/cliente-fase-8` | `work/portal-dart-source/.worktrees/cliente-fase-8` |
 | GitHub público | Base inicial publicada na branch `main`; README automático substituído pelo README do projeto | `https://github.com/sursum-git/portal-dart` |
 
@@ -140,6 +140,11 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - O contrato `contratos/openapi/integracao-clientes.yaml` define entrada ERP, acompanhamento por Cliente, listagem e resolução explícita de conflitos, exigindo JWT, correlação e `Idempotency-Key`.
 - O ciclo começou com três falhas esperadas na execução #54 e concluiu verde na #57: 113 testes PHP próprios, 27 PHPUnit com 69 asserções e JUnit com 159 aprovados, zero ignorados e zero falhas. [GitHub Actions #54](https://github.com/sursum-git/portal-dart/actions/runs/46693304188) · [GitHub Actions #57](https://github.com/sursum-git/portal-dart/actions/runs/46695100088)
 
+
+- A Task 2 do Bloco B implementou `EntradaClienteErp`, o resultado `identificado`/`novo`/`ambiguo`, a porta de consulta, o repositório PDO e o serviço que respeita a ordem vínculo → correlação → código ERP por unidade → CNPJ vigente.
+- Códigos iguais em unidades diferentes não se confundem; documentos encerrados não identificam; múltiplos candidatos em código ou CNPJ interrompem a busca como ambiguidade. Nome e razão social nunca são usados como chave automática.
+- O teste inicial falhou pela interface ausente na execução #63. A implementação passou na #64 com 116 testes PHP próprios, 27 PHPUnit (69 asserções) e JUnit com 162 aprovados, zero ignorados e zero falhas. [GitHub Actions #63](https://github.com/sursum-git/portal-dart/actions/runs/46696457933) · [GitHub Actions #64](https://github.com/sursum-git/portal-dart/actions/runs/46697273732)
+
 ## Próximo passo
 
-Implementar a identificação segura de Cliente na Task 2 do Bloco B; a validação humana visual do Bloco A continua pendente.
+Implementar inbox idempotente, combinação e conflito por campo na Task 3 do Bloco B; a validação humana visual do Bloco A continua pendente.
