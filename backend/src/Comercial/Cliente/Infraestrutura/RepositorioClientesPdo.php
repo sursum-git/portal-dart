@@ -133,7 +133,7 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
         $sql = 'SELECT c.id
                   FROM cliente c
                  WHERE ' . implode(' AND ', $condicoes) . '
-                 ORDER BY lower(COALESCE(c.nome_abreviado, c.razao_social, '')), c.id
+                 ORDER BY lower(COALESCE(c.nome_abreviado, c.razao_social, \'\')), c.id
                  LIMIT :limite OFFSET :deslocamento';
         $comando = $this->pdo->prepare($sql);
         foreach ($parametros as $nome => $valor) {
