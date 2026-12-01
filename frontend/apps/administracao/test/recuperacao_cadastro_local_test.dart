@@ -112,6 +112,21 @@ void main() {
     expect(banco.fila.pendentes.single.registroId, outro.id);
   });
 
+  test('salvar edição do mestre por fotografia anterior mantém filho pendente após reabrir', () async {
+    final remoto = Remoto()..leitura = () async => [ModeloCliente.fromJson(dados())];
+    final banco = CadastroDeTeste(remoto);
+    addTearDown(banco.encerrar);
+    final foto = (await banco.repo.carregarRemoto()).single;
+    await banco.repo.adicionar(foto.id, 'documentos', {'tipoDocumentoId':tipoId, 'valor':'SEGUNDO'});
+    await banco.repo.salvar(foto.copiar(nomeAbreviado:'Nome depois do documento'));
+    banco.reabrir();
+    final recuperado = banco.repo.obter(foto.id)!;
+    expect(recuperado.documentos.map((d) => d['valor']), ['ISENTO','SEGUNDO']);
+    expect(recuperado.nomeAbreviado, 'Nome depois do documento');
+    expect(banco.fila.pendentes, hasLength(2));
+    expect(banco.fila.pendentes.last.dependeDe, banco.fila.pendentes.first.id);
+  });
+
   testWidgets('formulário aberto preserva a versão, unidade, preferências e filho mais recentes no SQLite', (tester) async {
     final remoto = Remoto()..leitura = () async => [ModeloCliente.fromJson(dados())];
     final banco = CadastroDeTeste(remoto);
