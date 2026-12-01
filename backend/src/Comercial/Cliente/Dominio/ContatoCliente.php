@@ -69,7 +69,11 @@ final readonly class ContatoCliente
                 throw new InvalidArgumentException('A finalidade não pode ser vinculada duas vezes ao mesmo contato.');
             }
             $tiposVistos[$chave] = true;
-            $tiposNormalizados[] = ['tipo' => $tipo, 'principal' => $vinculo['principal']];
+            $normalizado = ['tipo' => $tipo, 'principal' => $vinculo['principal']];
+            if (isset($vinculo['periodosPreferencia'])) {
+                $normalizado['periodosPreferencia'] = PreferenciaTemporal::doVinculo($vinculo, 'principal', $inicioEm, $fimEm);
+            }
+            $tiposNormalizados[] = $normalizado;
         }
 
         $aplicativosNormalizados = [];
@@ -112,15 +116,19 @@ final readonly class ContatoCliente
         return false;
     }
 
-    public function ehPrincipal(string $tipoId): bool
+    public function periodosPreferencia(string $tipoId): array
     {
-        foreach ($this->tipos as $vinculo) {
-            if (strcasecmp($vinculo['tipo']->id, $tipoId) === 0) {
-                return $vinculo['principal'];
+        foreach ($this->tipos as $tipo) {
+            if (strcasecmp($tipo['tipo']->id, $tipoId) === 0) {
+                return PreferenciaTemporal::doVinculo($tipo, 'principal', $this->inicioEm, $this->fimEm);
             }
         }
+        return [];
+    }
 
-        return false;
+    public function ehPrincipal(string $tipoId, ?DateTimeImmutable $momento = null): bool
+    {
+        return PreferenciaTemporal::contem($this->periodosPreferencia($tipoId), $momento ?? new DateTimeImmutable());
     }
 
     public function possuiAplicativo(string $aplicativoId): bool
@@ -152,12 +160,23 @@ final readonly class ContatoCliente
         return new self(...array_replace(get_object_vars($this), $alteracoes));
     }
 
-    public function comPrincipal(string $tipoId, bool $principal): self
-    {
+    public function comPrincipal(
+        string $tipoId,
+        bool $principal,
+        ?DateTimeImmutable $momento = null,
+        ?DateTimeImmutable $ate = null,
+    ): self {
+        $momento ??= new DateTimeImmutable();
+        if ($this->fimEm !== null && ($ate === null || $this->fimEm < $ate)) {
+            $ate = $this->fimEm;
+        }
         $tipos = $this->tipos;
         $encontrado = false;
         foreach ($tipos as $indice => $vinculo) {
             if (strcasecmp($vinculo['tipo']->id, $tipoId) === 0) {
+                $tipos[$indice]['periodosPreferencia'] = PreferenciaTemporal::alterar(
+                    $this->periodosPreferencia($tipoId), $principal, $momento, $ate,
+                );
                 $tipos[$indice]['principal'] = $principal;
                 $encontrado = true;
             }
@@ -175,7 +194,11 @@ final readonly class ContatoCliente
             throw new InvalidArgumentException('A substituição não pode prolongar a vigência anterior.');
         }
 
-        return new self(...array_replace(get_object_vars($this), ['fimEm' => $fimEm]));
+        $tipos = $this->tipos;
+        foreach ($tipos as &$tipo) {
+            $tipo['periodosPreferencia'] = PreferenciaTemporal::alterar($this->periodosPreferencia($tipo['tipo']->id), false, $fimEm, null);
+        }
+        return new self(...array_replace(get_object_vars($this), ['fimEm' => $fimEm, 'tipos' => $tipos]));
     }
 
     private static function validarTexto(string $valor, string $campo): string

@@ -18,7 +18,7 @@ use Portal\Comercial\Cliente\Dominio\SituacaoCliente;
 use Portal\Comercial\Cliente\Dominio\TipoContato;
 use Portal\Comercial\Cliente\Dominio\TipoDocumento;
 use Portal\Core\Confiabilidade\ConflitoVersao;
-use RuntimeException;
+use Portal\Core\Seguranca\AcessoNegado;
 use Throwable;
 
 final readonly class RepositorioClientesPdo implements RepositorioClientes
@@ -26,6 +26,11 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
     public function __construct(private PDO $pdo)
     {
         $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    }
+
+    public function usaConexao(PDO $pdo): bool
+    {
+        return $this->pdo === $pdo;
     }
 
     public function salvar(Cliente $cliente): void
@@ -75,20 +80,73 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
 
     public function obter(string $contratanteId, string $clienteId): Cliente
     {
-        $comando = $this->pdo->prepare(
-            'SELECT c.id, c.contratante_id, c.codigo_erp_padrao, c.nome_abreviado, c.razao_social, c.versao,
-                    s.id AS situacao_id, s.codigo AS situacao_codigo, s.comportamento AS situacao_comportamento
-               FROM cliente c
-               JOIN situacao_cliente s
-                 ON s.contratante_id = c.contratante_id
-                AND s.id = c.situacao_padrao_id
-              WHERE c.contratante_id = :contratante
-                AND c.id = :id',
-        );
+        // Todos os SELECTs da instrução compartilham o snapshot do PostgreSQL,
+        // inclusive dentro de uma transação READ COMMITTED aberta pelo chamador.
+        $comando = $this->pdo->prepare(<<<'SQL'
+            SELECT c.id, c.contratante_id, c.codigo_erp_padrao, c.nome_abreviado, c.razao_social, c.versao,
+                   s.id AS situacao_id, s.codigo AS situacao_codigo, s.comportamento AS situacao_comportamento,
+                   COALESCE((
+                       SELECT jsonb_agg(to_jsonb(u) ORDER BY u.unidade_id)
+                         FROM (
+                             SELECT cu.unidade_id, cu.codigo_erp_excecao, cu.situacao_excecao_id,
+                                    su.codigo AS situacao_codigo, su.comportamento AS situacao_comportamento
+                               FROM cliente_unidade cu
+                               LEFT JOIN situacao_cliente su ON (su.contratante_id, su.id) = (cu.contratante_id, cu.situacao_excecao_id)
+                              WHERE (cu.contratante_id, cu.cliente_id) = (c.contratante_id, c.id)
+                         ) u
+                   ), '[]') AS unidades,
+                   COALESCE((
+                       SELECT jsonb_agg(to_jsonb(doc) ORDER BY doc.inicio_em, doc.id)
+                         FROM (
+                             SELECT d.id, d.valor, d.inicio_em, d.fim_em, d.origem,
+                                    t.id AS tipo_id, t.codigo AS tipo_codigo, t.nome AS tipo_nome, t.mascara,
+                                    t.enviar_com_mascara, t.valor_padrao, t.ativo AS tipo_ativo
+                               FROM cliente_documento d
+                               JOIN tipo_documento t ON (t.contratante_id, t.id) = (d.contratante_id, d.tipo_documento_id)
+                              WHERE (d.contratante_id, d.cliente_id) = (c.contratante_id, c.id)
+                         ) doc
+                   ), '[]') AS documentos,
+                   COALESCE((
+                       SELECT jsonb_agg(to_jsonb(e) ORDER BY e.inicio_em, e.id)
+                         FROM (
+                             SELECT en.*, COALESCE((
+                                 SELECT jsonb_agg(jsonb_build_object('tipoId', et.tipo_endereco_id, 'padrao', et.padrao,
+                                                                    'periodosPreferencia', json_preferencia_cliente(et.periodos_preferencia))
+                                                  ORDER BY et.tipo_endereco_id)
+                                   FROM cliente_endereco_tipo et
+                                  WHERE (et.contratante_id, et.cliente_id, et.cliente_endereco_id) = (en.contratante_id, en.cliente_id, en.id)
+                             ), '[]') AS tipos
+                               FROM cliente_endereco en
+                              WHERE (en.contratante_id, en.cliente_id) = (c.contratante_id, c.id)
+                         ) e
+                   ), '[]') AS enderecos,
+                   COALESCE((
+                       SELECT jsonb_agg(to_jsonb(co) ORDER BY co.inicio_em, co.id)
+                         FROM (
+                             SELECT ct.*, COALESCE((
+                                 SELECT jsonb_agg(to_jsonb(t) || jsonb_build_object('principal', vt.principal,
+                                                 'periodosPreferencia', json_preferencia_cliente(vt.periodos_preferencia)) ORDER BY t.id)
+                                   FROM cliente_contato_tipo vt
+                                   JOIN tipo_contato t ON (t.contratante_id, t.id) = (vt.contratante_id, vt.tipo_contato_id)
+                                  WHERE (vt.contratante_id, vt.cliente_id, vt.cliente_contato_id) = (ct.contratante_id, ct.cliente_id, ct.id)
+                             ), '[]') AS tipos, COALESCE((
+                                 SELECT jsonb_agg(to_jsonb(ac) ORDER BY ac.id)
+                                   FROM cliente_contato_aplicativo va
+                                   JOIN aplicativo_comunicacao ac ON (ac.contratante_id, ac.id) = (va.contratante_id, va.aplicativo_comunicacao_id)
+                                  WHERE (va.contratante_id, va.cliente_id, va.cliente_contato_id) = (ct.contratante_id, ct.cliente_id, ct.id)
+                             ), '[]') AS aplicativos
+                               FROM cliente_contato ct
+                              WHERE (ct.contratante_id, ct.cliente_id) = (c.contratante_id, c.id)
+                         ) co
+                   ), '[]') AS contatos
+              FROM cliente c
+              JOIN situacao_cliente s ON (s.contratante_id, s.id) = (c.contratante_id, c.situacao_padrao_id)
+             WHERE c.contratante_id = :contratante AND c.id = :id
+            SQL);
         $comando->execute(['contratante' => $contratanteId, 'id' => $clienteId]);
         $linha = $comando->fetch(PDO::FETCH_ASSOC);
         if ($linha === false) {
-            throw new RuntimeException('Cliente não encontrado.');
+            throw new AcessoNegado('Operação não autorizada.');
         }
 
         $situacao = SituacaoCliente::criar(
@@ -105,10 +163,10 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
             situacao: $situacao,
             codigoErpPadrao: $linha['codigo_erp_padrao'] === null ? null : (string) $linha['codigo_erp_padrao'],
             versao: (int) $linha['versao'],
-            unidades: $this->carregarUnidades($contratanteId, $clienteId),
-            documentos: $this->carregarDocumentos($contratanteId, $clienteId),
-            enderecos: $this->carregarEnderecos($contratanteId, $clienteId),
-            contatos: $this->carregarContatos($contratanteId, $clienteId),
+            unidades: $this->reconstituirUnidades($contratanteId, $clienteId, json_decode($linha['unidades'], true, flags: JSON_THROW_ON_ERROR)),
+            documentos: $this->reconstituirDocumentos($contratanteId, $clienteId, json_decode($linha['documentos'], true, flags: JSON_THROW_ON_ERROR)),
+            enderecos: $this->reconstituirEnderecos($contratanteId, $clienteId, json_decode($linha['enderecos'], true, flags: JSON_THROW_ON_ERROR)),
+            contatos: $this->reconstituirContatos($contratanteId, $clienteId, json_decode($linha['contatos'], true, flags: JSON_THROW_ON_ERROR)),
         );
     }
 
@@ -202,7 +260,14 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                     fim_em = EXCLUDED.fim_em,
                     origem = EXCLUDED.origem
               WHERE cliente_documento.contratante_id = EXCLUDED.contratante_id
-                AND cliente_documento.cliente_id = EXCLUDED.cliente_id',
+                AND cliente_documento.cliente_id = EXCLUDED.cliente_id
+                AND (cliente_documento.tipo_documento_id, cliente_documento.valor, cliente_documento.inicio_em,
+                     cliente_documento.fim_em, cliente_documento.origem)
+                    IS DISTINCT FROM (EXCLUDED.tipo_documento_id, EXCLUDED.valor, EXCLUDED.inicio_em,
+                                      EXCLUDED.fim_em, EXCLUDED.origem)',
+        );
+        $mesmoTitular = $this->pdo->prepare(
+            'SELECT 1 FROM cliente_documento WHERE contratante_id = ? AND cliente_id = ? AND id = ?',
         );
         foreach ($cliente->documentos() as $documento) {
             $comando->execute([
@@ -211,12 +276,15 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                 'cliente' => $cliente->id(),
                 'tipo' => $documento->tipo()->id(),
                 'valor' => $documento->valorPuro(),
-                'inicio' => $documento->inicioEm()->format(DATE_ATOM),
-                'fim' => $documento->fimEm()?->format(DATE_ATOM),
+                'inicio' => $documento->inicioEm()->format('Y-m-d\TH:i:s.uP'),
+                'fim' => $documento->fimEm()?->format('Y-m-d\TH:i:s.uP'),
                 'origem' => $documento->origem(),
             ]);
             if ($comando->rowCount() !== 1) {
-                throw new RuntimeException('Documento pertence a outro Cliente ou contratante.');
+                $mesmoTitular->execute([$cliente->contratanteId(), $cliente->id(), $documento->id()]);
+                if (!$mesmoTitular->fetchColumn()) {
+                    throw new AcessoNegado('Operação não autorizada.');
+                }
             }
         }
     }
@@ -250,6 +318,16 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
               WHERE cliente_endereco.contratante_id = EXCLUDED.contratante_id
                 AND cliente_endereco.cliente_id = EXCLUDED.cliente_id',
         );
+        // A revisão já contém os períodos que serão reinstalados na mesma transação.
+        $base = ['contratante' => $cliente->contratanteId(), 'cliente' => $cliente->id()];
+        $escopo = 'WHERE contratante_id = :contratante AND cliente_id = :cliente';
+        $this->pdo->prepare("UPDATE cliente_endereco_tipo SET periodos_preferencia = '{}'
+                             {$escopo} AND NOT isempty(periodos_preferencia)")->execute($base);
+        $this->pdo->prepare("DELETE FROM cliente_endereco_tipo {$escopo}")->execute($base);
+        $inserirTipo = $this->pdo->prepare(
+            'INSERT INTO cliente_endereco_tipo (contratante_id, cliente_id, cliente_endereco_id, tipo_endereco_id, padrao, periodos_preferencia)
+             VALUES (:contratante, :cliente, :endereco, :tipo, :padrao, periodos_preferencia_cliente(CAST(:periodos AS jsonb)))',
+        );
         foreach ($cliente->enderecos() as $endereco) {
             $comando->execute([
                 'id' => $endereco->id,
@@ -267,12 +345,20 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                 'cep_generico' => $endereco->cepGenerico ? 'true' : 'false',
                 'latitude' => $endereco->latitude,
                 'longitude' => $endereco->longitude,
-                'inicio' => $endereco->inicioEm->format(DATE_ATOM),
-                'fim' => $endereco->fimEm?->format(DATE_ATOM),
+                'inicio' => $endereco->inicioEm->format('Y-m-d\TH:i:s.uP'),
+                'fim' => $endereco->fimEm?->format('Y-m-d\TH:i:s.uP'),
                 'origem' => $endereco->origem,
             ]);
             if ($comando->rowCount() !== 1) {
-                throw new RuntimeException('Endereço pertence a outro Cliente ou contratante.');
+                throw new AcessoNegado('Operação não autorizada.');
+            }
+            foreach ($endereco->tipos as $tipo) {
+                $inserirTipo->execute($base + [
+                    'endereco' => $endereco->id,
+                    'tipo' => $tipo['tipoId'],
+                    'padrao' => $tipo['padrao'] ? 'true' : 'false',
+                    'periodos' => json_encode($endereco->periodosPreferencia($tipo['tipoId']), JSON_THROW_ON_ERROR),
+                ]);
             }
         }
     }
@@ -294,14 +380,15 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
               WHERE cliente_contato.contratante_id = EXCLUDED.contratante_id
                 AND cliente_contato.cliente_id = EXCLUDED.cliente_id',
         );
-        $apagarTipos = $this->pdo->prepare(
-            'DELETE FROM cliente_contato_tipo
-              WHERE contratante_id = :contratante AND cliente_id = :cliente AND cliente_contato_id = :contato',
+        $escopoTipo = 'WHERE contratante_id = :contratante AND cliente_id = :cliente AND cliente_contato_id = :contato';
+        $limparPeriodos = $this->pdo->prepare(
+            "UPDATE cliente_contato_tipo SET periodos_preferencia = '{}' {$escopoTipo} AND NOT isempty(periodos_preferencia)",
         );
+        $apagarTipos = $this->pdo->prepare("DELETE FROM cliente_contato_tipo {$escopoTipo}");
         $inserirTipo = $this->pdo->prepare(
             'INSERT INTO cliente_contato_tipo (
-                contratante_id, cliente_id, cliente_contato_id, tipo_contato_id, principal
-             ) VALUES (:contratante, :cliente, :contato, :tipo, :principal)',
+                contratante_id, cliente_id, cliente_contato_id, tipo_contato_id, principal, periodos_preferencia
+             ) VALUES (:contratante, :cliente, :contato, :tipo, :principal, periodos_preferencia_cliente(CAST(:periodos AS jsonb)))',
         );
         $apagarAplicativos = $this->pdo->prepare(
             'DELETE FROM cliente_contato_aplicativo
@@ -319,6 +406,7 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                 'cliente' => $cliente->id(),
                 'contato' => $contato->id,
             ];
+            $limparPeriodos->execute($base);
             $apagarTipos->execute($base);
             $apagarAplicativos->execute($base);
         }
@@ -335,18 +423,19 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                 'cliente' => $cliente->id(),
                 'meio' => $contato->meio,
                 'valor' => $contato->valor,
-                'inicio' => $contato->inicioEm->format(DATE_ATOM),
-                'fim' => $contato->fimEm?->format(DATE_ATOM),
+                'inicio' => $contato->inicioEm->format('Y-m-d\TH:i:s.uP'),
+                'fim' => $contato->fimEm?->format('Y-m-d\TH:i:s.uP'),
                 'origem' => $contato->origem,
             ]);
             if ($comando->rowCount() !== 1) {
-                throw new RuntimeException('Contato pertence a outro Cliente ou contratante.');
+                throw new AcessoNegado('Operação não autorizada.');
             }
 
             foreach ($contato->tipos as $vinculo) {
                 $inserirTipo->execute($base + [
                     'tipo' => $vinculo['tipo']->id,
                     'principal' => $vinculo['principal'] ? 'true' : 'false',
+                    'periodos' => json_encode($contato->periodosPreferencia($vinculo['tipo']->id), JSON_THROW_ON_ERROR),
                 ]);
             }
             foreach ($contato->aplicativos as $aplicativo) {
@@ -356,22 +445,10 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
     }
 
     /** @return list<ClienteUnidade> */
-    private function carregarUnidades(string $contratanteId, string $clienteId): array
+    private function reconstituirUnidades(string $contratanteId, string $clienteId, array $linhas): array
     {
-        $comando = $this->pdo->prepare(
-            'SELECT cu.unidade_id, cu.codigo_erp_excecao, cu.situacao_excecao_id,
-                    s.codigo AS situacao_codigo, s.comportamento AS situacao_comportamento
-               FROM cliente_unidade cu
-               LEFT JOIN situacao_cliente s
-                 ON s.contratante_id = cu.contratante_id
-                AND s.id = cu.situacao_excecao_id
-              WHERE cu.contratante_id = :contratante AND cu.cliente_id = :cliente
-              ORDER BY cu.unidade_id',
-        );
-        $comando->execute(['contratante' => $contratanteId, 'cliente' => $clienteId]);
-
         $unidades = [];
-        foreach ($comando->fetchAll(PDO::FETCH_ASSOC) as $linha) {
+        foreach ($linhas as $linha) {
             $situacao = $linha['situacao_excecao_id'] === null ? null : SituacaoCliente::criar(
                 (string) $linha['situacao_excecao_id'],
                 (string) $linha['situacao_codigo'],
@@ -390,22 +467,10 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
     }
 
     /** @return list<DocumentoCliente> */
-    private function carregarDocumentos(string $contratanteId, string $clienteId): array
+    private function reconstituirDocumentos(string $contratanteId, string $clienteId, array $linhas): array
     {
-        $comando = $this->pdo->prepare(
-            'SELECT d.id, d.valor, d.inicio_em, d.fim_em, d.origem,
-                    t.id AS tipo_id, t.codigo AS tipo_codigo, t.nome AS tipo_nome, t.mascara,
-                    t.enviar_com_mascara, t.valor_padrao, t.ativo AS tipo_ativo
-               FROM cliente_documento d
-               JOIN tipo_documento t
-                 ON t.contratante_id = d.contratante_id AND t.id = d.tipo_documento_id
-              WHERE d.contratante_id = :contratante AND d.cliente_id = :cliente
-              ORDER BY d.inicio_em, d.id',
-        );
-        $comando->execute(['contratante' => $contratanteId, 'cliente' => $clienteId]);
-
         $documentos = [];
-        foreach ($comando->fetchAll(PDO::FETCH_ASSOC) as $linha) {
+        foreach ($linhas as $linha) {
             $tipo = TipoDocumento::criar(
                 (string) $linha['tipo_id'],
                 $contratanteId,
@@ -416,7 +481,7 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                 $linha['valor_padrao'] === null ? null : (string) $linha['valor_padrao'],
                 $this->booleano($linha['tipo_ativo']),
             );
-            $documentos[] = DocumentoCliente::criar(
+            $documentos[] = DocumentoCliente::reconstituir(
                 (string) $linha['id'],
                 $contratanteId,
                 $clienteId,
@@ -432,18 +497,10 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
     }
 
     /** @return list<EnderecoCliente> */
-    private function carregarEnderecos(string $contratanteId, string $clienteId): array
+    private function reconstituirEnderecos(string $contratanteId, string $clienteId, array $linhas): array
     {
-        $comando = $this->pdo->prepare(
-            'SELECT *
-               FROM cliente_endereco
-              WHERE contratante_id = :contratante AND cliente_id = :cliente
-              ORDER BY inicio_em, id',
-        );
-        $comando->execute(['contratante' => $contratanteId, 'cliente' => $clienteId]);
-
         $enderecos = [];
-        foreach ($comando->fetchAll(PDO::FETCH_ASSOC) as $linha) {
+        foreach ($linhas as $linha) {
             $enderecos[] = new EnderecoCliente(
                 id: (string) $linha['id'],
                 contratanteId: $contratanteId,
@@ -463,6 +520,7 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                 inicioEm: new DateTimeImmutable((string) $linha['inicio_em']),
                 fimEm: $linha['fim_em'] === null ? null : new DateTimeImmutable((string) $linha['fim_em']),
                 origem: (string) $linha['origem'],
+                tipos: $linha['tipos'],
             );
         }
 
@@ -470,18 +528,10 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
     }
 
     /** @return list<ContatoCliente> */
-    private function carregarContatos(string $contratanteId, string $clienteId): array
+    private function reconstituirContatos(string $contratanteId, string $clienteId, array $linhas): array
     {
-        $comando = $this->pdo->prepare(
-            'SELECT *
-               FROM cliente_contato
-              WHERE contratante_id = :contratante AND cliente_id = :cliente
-              ORDER BY inicio_em, id',
-        );
-        $comando->execute(['contratante' => $contratanteId, 'cliente' => $clienteId]);
-
         $contatos = [];
-        foreach ($comando->fetchAll(PDO::FETCH_ASSOC) as $linha) {
+        foreach ($linhas as $linha) {
             $contatoId = (string) $linha['id'];
             $contatos[] = new ContatoCliente(
                 id: $contatoId,
@@ -492,8 +542,8 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                 inicioEm: new DateTimeImmutable((string) $linha['inicio_em']),
                 fimEm: $linha['fim_em'] === null ? null : new DateTimeImmutable((string) $linha['fim_em']),
                 origem: (string) $linha['origem'],
-                tipos: $this->carregarTiposContato($contratanteId, $clienteId, $contatoId),
-                aplicativos: $this->carregarAplicativosContato($contratanteId, $clienteId, $contatoId),
+                tipos: $this->reconstituirTiposContato($contratanteId, $linha['tipos']),
+                aplicativos: $this->reconstituirAplicativosContato($contratanteId, $linha['aplicativos']),
             );
         }
 
@@ -501,22 +551,10 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
     }
 
     /** @return list<array{tipo: TipoContato, principal: bool}> */
-    private function carregarTiposContato(string $contratanteId, string $clienteId, string $contatoId): array
+    private function reconstituirTiposContato(string $contratanteId, array $linhas): array
     {
-        $comando = $this->pdo->prepare(
-            'SELECT t.id, t.codigo, t.nome, t.ativo, ct.principal
-               FROM cliente_contato_tipo ct
-               JOIN tipo_contato t
-                 ON t.contratante_id = ct.contratante_id AND t.id = ct.tipo_contato_id
-              WHERE ct.contratante_id = :contratante
-                AND ct.cliente_id = :cliente
-                AND ct.cliente_contato_id = :contato
-              ORDER BY t.id',
-        );
-        $comando->execute(['contratante' => $contratanteId, 'cliente' => $clienteId, 'contato' => $contatoId]);
-
         $tipos = [];
-        foreach ($comando->fetchAll(PDO::FETCH_ASSOC) as $linha) {
+        foreach ($linhas as $linha) {
             $tipos[] = [
                 'tipo' => new TipoContato(
                     (string) $linha['id'],
@@ -526,6 +564,7 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                     $this->booleano($linha['ativo']),
                 ),
                 'principal' => $this->booleano($linha['principal']),
+                'periodosPreferencia' => $linha['periodosPreferencia'],
             ];
         }
 
@@ -533,22 +572,10 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
     }
 
     /** @return list<AplicativoComunicacao> */
-    private function carregarAplicativosContato(string $contratanteId, string $clienteId, string $contatoId): array
+    private function reconstituirAplicativosContato(string $contratanteId, array $linhas): array
     {
-        $comando = $this->pdo->prepare(
-            'SELECT a.id, a.codigo, a.nome, a.ativo
-               FROM cliente_contato_aplicativo ca
-               JOIN aplicativo_comunicacao a
-                 ON a.contratante_id = ca.contratante_id AND a.id = ca.aplicativo_comunicacao_id
-              WHERE ca.contratante_id = :contratante
-                AND ca.cliente_id = :cliente
-                AND ca.cliente_contato_id = :contato
-              ORDER BY a.id',
-        );
-        $comando->execute(['contratante' => $contratanteId, 'cliente' => $clienteId, 'contato' => $contatoId]);
-
         $aplicativos = [];
-        foreach ($comando->fetchAll(PDO::FETCH_ASSOC) as $linha) {
+        foreach ($linhas as $linha) {
             $aplicativos[] = new AplicativoComunicacao(
                 (string) $linha['id'],
                 $contratanteId,

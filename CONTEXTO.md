@@ -134,6 +134,13 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - A execução #52 concluiu o Bloco A tecnicamente no PostgreSQL 17: 110 testes PHP próprios, 27 testes PHPUnit com 69 asserções, análises/testes Flutter, contratos OpenAPI e smoke real aprovados. O JUnit registrou 156 aprovados, zero ignorados e zero falhas. [GitHub Actions #52](https://github.com/sursum-git/portal-dart/actions/runs/46691442776)
 - `docs/validacoes/fase-8.md` e `docs/migracao/rotinas/LEG-001-cliente.md` marcam somente 21 casos realmente automatizados; validação humana visual, corte/rollback, Bloco B e Bloco C continuam pendentes.
 
+### Reconciliação da revisão da Task 6 com o Bloco A
+
+- A revisão isolada em `10d9820` passou com 166 testes JUnit. A execução anterior do Bloco A passou com 156, incluindo o smoke HTTP. [Revisão isolada](https://github.com/sursum-git/portal-dart/actions/runs/46690388449) · [Bloco A antes da reconciliação](https://github.com/sursum-git/portal-dart/actions/runs/46691442776)
+- Na integração definitiva a numeração mantém 009 para o cadastro e 010 para a integração ERP. As migrações de preferências da revisão isolada (010–012) passam a 011–013, respectivamente. A 011 cria as vigências, a 012 conserva os períodos de preferência e a 013 protege a regravação de vínculos com histórico. Antes de aplicar a 013, implantar o gravador da rodada 4 em **todas** as instâncias e processos que gravam Clientes. Um gravador antigo que tente excluir um vínculo com histórico recebe SQLSTATE `55000`.
+- As escolhas de contato principal e endereço padrão usam a data da consulta. Uma troca futura só passa a valer na fronteira agendada. O repositório regrava os vínculos e seus períodos na mesma transação. Nesta branch de validação isolada, o teste usa a sequência original 009–012. Na integração definitiva, o teste percorre o caminho de atualização a partir da 009 e reaplica os arquivos em ordem.
+- A validação integrada da revisão ocorre na branch `integration/task6-bloco-a`.
+
 ## Próximo passo
 
 Realizar a validação humana visual do Bloco A e iniciar a implementação técnica do Bloco B de integração ERP e conflitos.

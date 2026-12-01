@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/apoio_persistencia_cliente.php';
+
 function testarMigracaoCliente(Closure $teste): void
 {
     $arquivo = dirname(__DIR__, 2) . '/migrations/009_criar_cliente.sql';
@@ -221,7 +223,7 @@ return static function (SuiteCore $suite): void {
             inserirRegistroMigracaoCliente($banco, 'cliente_endereco_tipo', $vinculo + [
                 'cliente_endereco_id' => $endereco, 'tipo_endereco_id' => $outroTipo, 'padrao' => 'true',
             ]);
-            exigirRestricaoMigracaoCliente($banco, '23505', static fn () => inserirRegistroMigracaoCliente($banco, 'cliente_endereco_tipo', $vinculo + [
+            exigirRestricaoMigracaoCliente($banco, '23P01', static fn () => inserirRegistroMigracaoCliente($banco, 'cliente_endereco_tipo', $vinculo + [
                 'cliente_endereco_id' => $outroEndereco, 'tipo_endereco_id' => $tipo, 'padrao' => 'true',
             ]));
             foreach ([$outroEndereco, $terceiroEndereco] as $id) {
@@ -263,7 +265,7 @@ return static function (SuiteCore $suite): void {
                     'cliente_contato_id' => $contato, 'tipo_contato_id' => $finalidade, 'principal' => 'true',
                 ]);
             }
-            exigirRestricaoMigracaoCliente($banco, '23505', static fn () => inserirRegistroMigracaoCliente($banco, 'cliente_contato_tipo', $vinculo + [
+            exigirRestricaoMigracaoCliente($banco, '23P01', static fn () => inserirRegistroMigracaoCliente($banco, 'cliente_contato_tipo', $vinculo + [
                 'cliente_contato_id' => $outroContato, 'tipo_contato_id' => $tipo, 'principal' => 'true',
             ]));
             foreach ([$outroContato, $terceiroContato] as $id) {
@@ -275,5 +277,84 @@ return static function (SuiteCore $suite): void {
                 "UPDATE cliente_contato_tipo SET cliente_id = '{$outroCliente}' WHERE cliente_contato_id = '{$contato}'",
             ));
         });
+    });
+
+    $suite->adicionar('Atualização de 009 até 012 conserva vínculos e períodos já gravados e aceita reaplicação', static function (): void {
+        $banco = conectarBancoPersistenciaCliente();
+        $esquema = 'mig_cliente_' . str_replace('-', '', uuidPersistenciaCliente($banco));
+        $banco->exec("CREATE SCHEMA {$esquema}");
+        try {
+            $banco->exec("SET search_path TO {$esquema}, public");
+            $migracoes = glob(dirname(__DIR__, 2) . '/migrations/*.sql');
+            sort($migracoes);
+            $aplicar = static function (int $numero) use ($banco, $migracoes): void {
+                $prefixo = sprintf('%03d_', $numero);
+                $arquivo = array_values(array_filter($migracoes, fn ($p) => str_starts_with(basename($p), $prefixo)));
+                igual(1, count($arquivo), "A migração {$numero} deve existir.");
+                $banco->exec(file_get_contents($arquivo[0]));
+            };
+            foreach (range(1, 9) as $numero) {
+                $aplicar($numero);
+            }
+            $ids = prepararPersistenciaCliente($banco);
+            [$contratante, $cliente] = [$ids['contratante'], uuidPersistenciaCliente($banco)];
+            inserirPersistenciaCliente($banco, 'cliente', ['id' => $cliente, 'contratante_id' => $contratante, 'situacao_padrao_id' => $ids['situacao_ativa']]);
+            $tipoEndereco = uuidPersistenciaCliente($banco);
+            inserirPersistenciaCliente($banco, 'tipo_endereco', ['id' => $tipoEndereco, 'contratante_id' => $contratante, 'codigo' => 'entrega', 'nome' => 'Entrega']);
+            $base = ['contratante_id' => $contratante, 'cliente_id' => $cliente];
+            foreach (['endereco', 'contato'] as $especie) {
+                foreach ([true, false] as $preferido) {
+                    $id = uuidPersistenciaCliente($banco);
+                    $campos = $especie === 'endereco' ? ['pais_id' => $ids['pais'], 'logradouro' => 'Rua'] : ['meio' => 'email', 'valor' => 'a@b.test'];
+                    inserirPersistenciaCliente($banco, "cliente_{$especie}", $base + $campos + [
+                        'id' => $id, 'inicio_em' => '2026-01-01T00:00:00Z', 'origem' => 'legado',
+                    ]);
+                    $marca = $especie === 'endereco' ? 'padrao' : 'principal';
+                    inserirPersistenciaCliente($banco, "cliente_{$especie}_tipo", $base + ["cliente_{$especie}_id" => $id,
+                        "tipo_{$especie}_id" => $especie === 'endereco' ? $tipoEndereco : $ids['tipo_contato'],
+                        $marca => $preferido ? 'true' : 'false']);
+                }
+            }
+            $aplicar(10);
+            $aplicar(10);
+            foreach (['endereco', 'contato'] as $especie) {
+                igual(2, $banco->query("SELECT count(*) FROM cliente_{$especie}_tipo WHERE lower(vigencia) = '2026-01-01T00:00:00Z'")->fetchColumn());
+            }
+            $aplicar(11);
+            foreach ([9,10,11] as $numero) {
+                $aplicar($numero);
+            }
+            foreach (['endereco', 'contato'] as $especie) {
+                $marca = $especie === 'endereco' ? 'padrao' : 'principal';
+                $resumo = $banco->query("SELECT count(*) AS total,
+                    count(*) FILTER (WHERE {$marca} AND periodos_preferencia = tstzmultirange(vigencia)) AS preferidos,
+                    count(*) FILTER (WHERE NOT {$marca} AND isempty(periodos_preferencia)) AS secundarios
+                    FROM cliente_{$especie}_tipo")->fetch(PDO::FETCH_ASSOC);
+                igual(['total' => 2, 'preferidos' => 1, 'secundarios' => 1], $resumo);
+            }
+            // Gravar preferências parciais ainda na 011 antes de atualizar o banco.
+            $historico = static function () use ($banco): array {
+                $linhas = [];
+                foreach (['endereco', 'contato'] as $especie) {
+                    $linhas[$especie] = $banco->query("SELECT cliente_{$especie}_id, periodos_preferencia::text
+                        FROM cliente_{$especie}_tipo ORDER BY cliente_{$especie}_id")->fetchAll(PDO::FETCH_ASSOC);
+                }
+                return $linhas;
+            };
+            foreach (['endereco' => 'padrao', 'contato' => 'principal'] as $especie => $marca) {
+                $banco->exec("UPDATE cliente_{$especie}_tipo SET periodos_preferencia = '{[2026-01-01T00:00:00Z,2026-03-01T00:00:00Z)}' WHERE {$marca}");
+                $banco->exec("UPDATE cliente_{$especie}_tipo SET periodos_preferencia = '{[2026-03-01T00:00:00Z,)}' WHERE NOT {$marca}");
+            }
+            $antes = $historico();
+            $aplicar(12);
+            $aplicar(12);
+            igual($antes, $historico(), 'Aplicar e reaplicar a migração 012 deve conservar cada período.');
+        } finally {
+            if ($banco->inTransaction()) {
+                $banco->rollBack();
+            }
+            $banco->exec('RESET search_path');
+            $banco->exec("DROP SCHEMA {$esquema} CASCADE");
+        }
     });
 };

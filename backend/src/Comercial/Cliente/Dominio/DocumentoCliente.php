@@ -34,6 +34,19 @@ final readonly class DocumentoCliente
         ?DateTimeImmutable $fimEm,
         string $origem,
     ): self {
+        return self::reconstituir($id, $contratanteId, $clienteId, $tipo, $tipo->normalizarValor($valor), $inicioEm, $fimEm, $origem);
+    }
+
+    public static function reconstituir(
+        string $id,
+        string $contratanteId,
+        string $clienteId,
+        TipoDocumento $tipo,
+        string $valorPuro,
+        DateTimeImmutable $inicioEm,
+        ?DateTimeImmutable $fimEm,
+        string $origem,
+    ): self {
         foreach (['documento' => $id, 'Cliente' => $clienteId] as $campo => $identificador) {
             if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iD', $identificador) !== 1) {
                 throw new InvalidArgumentException("Identificador de {$campo} inválido.");
@@ -44,7 +57,7 @@ final readonly class DocumentoCliente
             throw new InvalidArgumentException('O tipo de documento deve pertencer ao mesmo contratante.');
         }
 
-        return new self($id, $contratanteId, $clienteId, $tipo, $tipo->normalizarValor($valor), $inicioEm, $fimEm, $origem);
+        return new self($id, $contratanteId, $clienteId, $tipo, $valorPuro, $inicioEm, $fimEm, $origem);
     }
 
     public function id(): string

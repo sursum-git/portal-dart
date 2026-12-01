@@ -33,7 +33,7 @@ final class ServicoContatosCliente
 
         $principais = array_values(array_filter(
             $destinatarios,
-            static fn (ContatoCliente $contato): bool => $contato->ehPrincipal($tipoContatoId),
+            static fn (ContatoCliente $contato): bool => $contato->ehPrincipal($tipoContatoId, $momento),
         ));
         if (count($principais) !== 1) {
             throw new InvalidArgumentException('A finalidade deve possuir exatamente um contato principal vigente.');
@@ -54,7 +54,7 @@ final class ServicoContatosCliente
     ): array {
         $momento ??= new DateTimeImmutable();
         $this->validarGrupo($contatos);
-        $alvoEncontrado = false;
+        $alvo = null;
         foreach ($contatos as $contato) {
             if (strcasecmp($contato->id, $contatoId) === 0) {
                 if (!$contato->possuiTipo($tipoContatoId)) {
@@ -63,18 +63,21 @@ final class ServicoContatosCliente
                 if (!$contato->vigenteEm($momento)) {
                     throw new InvalidArgumentException('O contato principal deve estar vigente no momento informado.');
                 }
-                $alvoEncontrado = true;
+                $alvo = $contato;
             }
         }
-        if (!$alvoEncontrado) {
+        if ($alvo === null) {
             throw new InvalidArgumentException('O contato escolhido não pertence ao grupo informado.');
         }
 
+        $ate = PreferenciaTemporal::fimDaEscolha($contatos, $tipoContatoId, $momento, $alvo->fimEm);
         foreach ($contatos as $indice => $contato) {
             if ($contato->vigenteEm($momento) && $contato->possuiTipo($tipoContatoId)) {
                 $contatos[$indice] = $contato->comPrincipal(
                     $tipoContatoId,
                     strcasecmp($contato->id, $contatoId) === 0,
+                    $momento,
+                    $ate,
                 );
             }
         }

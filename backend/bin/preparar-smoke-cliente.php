@@ -104,7 +104,7 @@ try {
         ],
     );
 
-    foreach (['consultar' => '0007', 'criar' => '0008'] as $operacao => $sufixo) {
+    foreach (['consultar' => '0007', 'criar' => '0008', 'alterar' => '0009'] as $operacao => $sufixo) {
         $executar(
             $pdo,
             'INSERT INTO permissao_grupo

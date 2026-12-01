@@ -194,6 +194,21 @@ final class Cliente
         return array_values($this->contatos);
     }
 
+    public function documento(string $id): DocumentoCliente
+    {
+        return $this->documentos[strtolower($id)] ?? throw new \OutOfBoundsException('Registro não pertence ao Cliente.');
+    }
+
+    public function endereco(string $id): EnderecoCliente
+    {
+        return $this->enderecos[strtolower($id)] ?? throw new \OutOfBoundsException('Registro não pertence ao Cliente.');
+    }
+
+    public function contato(string $id): ContatoCliente
+    {
+        return $this->contatos[strtolower($id)] ?? throw new \OutOfBoundsException('Registro não pertence ao Cliente.');
+    }
+
     public function completarDados(string $nomeAbreviado, string $razaoSocial): void
     {
         $this->nomeAbreviado = self::textoObrigatorio($nomeAbreviado, 'Nome abreviado');
