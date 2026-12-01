@@ -14,13 +14,13 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Core, fases 0 a 7 | Pronto tecnicamente e validado em conjunto | `docs/validacoes/fases-0-a-7.md` |
 | Ambiente local | Docker, PostgreSQL, Valkey e backend já validados. PostgreSQL local indisponível durante a Task 3 | `scripts/iniciar-ambiente-local.ps1` |
 | Testes do core | 20 testes PHP, 0 falhas; 2 testes Dart aprovados | `docs/validacoes/fases-0-a-7.md` |
-| Suíte cumulativa | 193 testes aprovados, zero falhas e zero ignorados na feature após o merge da revisão da Task 6 | [GitHub Actions #68](https://github.com/sursum-git/portal-dart/actions/runs/46699752060) |
+| Suíte cumulativa | 223/223 testes aprovados na feature após a integração da Task 7, zero falhas e zero ignorados | [GitHub Actions #89](https://github.com/sursum-git/portal-dart/actions/runs/46727549282) |
 | Tema visual | Publicação, troca automática e reversão validadas | `docs/validacoes/fase-0.md` |
 | Fase 8 | Em execução; Bloco A de Cliente concluído e validado tecnicamente, com validação humana pendente | `docs/validacoes/fase-8.md` |
 | Cliente — Bloco A | Tasks 1 a 9 concluídas; backend, API, Flutter, offline e smoke HTTP autenticado validados | `scripts/validar-cliente-bloco-a.ps1` e [GitHub Actions #52](https://github.com/sursum-git/portal-dart/actions/runs/46691442776) |
 | Cliente — Bloco B | Tasks 1 e 2 concluídas: esquema, contrato e identificação segura dos registros do ERP | `backend/src/Comercial/Cliente/Integracao` e [GitHub Actions #64](https://github.com/sursum-git/portal-dart/actions/runs/46697273732) |
 | Revisão integrada da Task 6 | PR #5 incorporado à feature no commit `51ea0c3`. Suíte pós-merge aprovada | [GitHub Actions #68](https://github.com/sursum-git/portal-dart/actions/runs/46699752060) |
-| Revisão da Task 7 | Quinta rodada no [PR #6](https://github.com/sursum-git/portal-dart/pull/6), com 223/223 casos JUnit aprovados | [GitHub Actions #87](https://github.com/sursum-git/portal-dart/actions/runs/46725570049) |
+| Revisão integrada da Task 7 | [PR #6](https://github.com/sursum-git/portal-dart/pull/6) incorporado a `feature/cliente-fase-8` após a quinta rodada | [Commit de merge `cbae328`](https://github.com/sursum-git/portal-dart/commit/cbae32834c3a90966d9150aecb1d653161fc6793) |
 | Git local | Commit-base `9d74618`; branch isolada `feature/cliente-fase-8` | `work/portal-dart-source/.worktrees/cliente-fase-8` |
 | GitHub público | Base inicial publicada na branch `main`; README automático substituído pelo README do projeto | `https://github.com/sursum-git/portal-dart` |
 
@@ -159,7 +159,7 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 
 ### Revisão da API de Cliente — Task 7, rodada 1
 
-O [PR #6](https://github.com/sursum-git/portal-dart/pull/6) parte da base integrada `7ba2883`. O commit `f58c4ea` acrescentou a cobertura antes da produção. Na [execução RED #70](https://github.com/sursum-git/portal-dart/actions/runs/46703537814), 147 dos 161 testes de regressão passaram e 14 falharam. Falharam os cenários de JWT ausente/fraco, indisponibilidade, reenvio, visibilidade e situação por unidade, histórico, 404 uniforme, correlação/metadados, tipos e origem da auditoria, além do contrato HTTP.
+O [PR #6](https://github.com/sursum-git/portal-dart/pull/6) partiu da base integrada `7ba2883`. O commit `f58c4ea` acrescentou a cobertura antes da produção. Na [execução RED #70](https://github.com/sursum-git/portal-dart/actions/runs/46703537814), 147 dos 161 testes de regressão passaram e 14 falharam. Falharam os cenários de JWT ausente/fraco, indisponibilidade, reenvio, visibilidade e situação por unidade, histórico, 404 uniforme, correlação/metadados, tipos e origem da auditoria, além do contrato HTTP.
 
 A migração 014 registra o resultado da escrita, as permissões efetivamente verificadas e o hash da carga, na mesma transação PostgreSQL do agregado e da auditoria. A chave é isolada por contratante, usuário, unidade e operação HTTP. A repetição revalida as permissões atuais antes de recuperar corpo, status, versão e correlação originais. A mesma chave com dados divergentes e uma operação concorrente em andamento recebem códigos 409 distintos. O registro persiste após reiniciar o processo.
 
@@ -212,6 +212,10 @@ O commit de produção `c614001` passou na [execução GREEN #84](https://github
 O smoke em `scripts/validar-cliente-bloco-a.ps1` reconstitui o hash R1 no recibo da criação autenticada, troca a ordem das propriedades internas e reenvia o POST com a mesma chave. A [execução RED #86](https://github.com/sursum-git/portal-dart/actions/runs/46724646297) do teste [`bc60344`](https://github.com/sursum-git/portal-dart/commit/bc60344347ca69e84fff68b13c24cece03acbc7a) confirmou que a operação devolvia 409 `legado_inconclusivo`, mas o esquema rejeitava o corpo HTTP. Foi a única falha entre 223 casos JUnit.
 
 Em `contratos/openapi/clientes.yaml`, o enum de `ErroConflito.codigo` inclui `legado_inconclusivo` e conserva os seis códigos anteriores. O smoke valida o corpo recebido contra o esquema de 409 de `POST /api/clientes` e verifica que um código desconhecido continua inválido. O commit [`2d88957`](https://github.com/sursum-git/portal-dart/commit/2d88957f7723a4f088a26b30c0cbeb101f8912cd) passou na [execução GREEN #87](https://github.com/sursum-git/portal-dart/actions/runs/46725570049) com 223/223 aprovados, zero falhas e zero ignorados. [Relatórios JUnit](https://github.com/sursum-git/portal-dart/actions/runs/46725570049/artifacts/15529222483)
+
+A [execução pós-merge #89](https://github.com/sursum-git/portal-dart/actions/runs/46727549282) validou o commit integrado `cbae328` com 223/223 casos JUnit aprovados, incluindo o smoke HTTP autenticado. [Relatórios JUnit](https://github.com/sursum-git/portal-dart/actions/runs/46727549282/artifacts/15532840887)
+
+Para implantar, atualize todos os gravadores de Clientes antes de aplicar a 013. Aplique a 014 antes de liberar o tráfego de escrita da API. Aplique a 015 e atualize todos os processos HTTP de escrita antes de liberar o tráfego que depende das garantias de idempotência V2.
 
 ## Próximo passo
 
