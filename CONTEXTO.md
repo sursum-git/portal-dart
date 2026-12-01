@@ -223,7 +223,7 @@ O [PR #7](https://github.com/sursum-git/portal-dart/pull/7) parte de `87b9a4c`. 
 
 A sessão da plataforma fornece origem, usuário, contratante, unidade, identificador de vínculo, token temporário e expiração. O vínculo permanece estável na renovação e muda a cada novo login. Sem sessão válida, o aplicativo pede login e não abre a base. SQLite e IndexedDB isolam registros, operações e cursor pela identidade completa. O legado sem identidade fica fora dos escopos autenticados. Os fluxos de subcadastro aceitam os IDs dos catálogos da unidade.
 
-A migração 016 guarda manifests de UUID, versão e resumo da projeção em cada cursor por contratante, usuário e unidade. O endpoint percorre o cadastro em páginas de 200 sob uma leitura consistente. A fila preserva cargas já enviadas, encadeia versões e separa o estado local do estado do ERP. A validação visual e a ligação do provedor OAuth ao host permanecem pendentes. Antes de produção, dimensionar o custo da varredura e da retenção dos manifests para o volume de cada contratante.
+A migração 016 guarda manifestos de UUID, versão e resumo da projeção em cada cursor por contratante, usuário e unidade. A retirada de um vínculo de `escopo_sincronizacao_usuario` gera remoção no delta para um registro gerenciado pelo core, preservando a consulta online ao mestre. O aplicativo atualiza o delta antes de reenviar operações. O endpoint percorre o cadastro em páginas de 200 sob uma leitura consistente. A fila preserva cargas já enviadas, encadeia versões e separa o estado local do estado do ERP. A validação visual e a ligação do provedor OAuth ao host permanecem pendentes. Antes de produção, dimensionar o custo da varredura e da retenção dos manifestos para o volume de cada contratante.
 
 ## Próximo passo
 

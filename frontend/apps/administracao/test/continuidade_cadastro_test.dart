@@ -52,7 +52,8 @@ void main() {
       }
       pedidos.add(pedido);
       if (pedidos.length == 1) return http.Response(jsonEncode({'codigo':'conflito_versao', 'mensagem':'Mudou no servidor'}), 409);
-      return http.Response(jsonEncode({...dados('Edição local'), 'versao': 6}), 200);
+      return http.Response.bytes(utf8.encode(jsonEncode({...dados('Edição local'), 'versao': 6})), 200,
+        headers: {'content-type':'application/json; charset=utf-8'});
     });
     final fila = FilaOperacoesOffline();
     final repo = abrir(BaseLocalEmMemoria(), fila, transporte);

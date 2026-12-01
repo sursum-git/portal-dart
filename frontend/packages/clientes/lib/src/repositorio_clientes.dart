@@ -27,6 +27,7 @@ final class RepositorioClientes {
   final String unidadeId;
   bool _bloqueado = false;
   Future<void>? _envio;
+  bool ultimoEnvioConfirmado = false;
   bool get usaDelta => _remoto is FonteDeltaClientes;
   bool get bloqueado => _bloqueado || !(sessaoValida?.call() ?? true);
   void bloquear() { if (_bloqueado) return; _bloqueado = true; aoBloquear?.call(); }
@@ -68,7 +69,7 @@ final class RepositorioClientes {
       await _baseLocal.transacionar(() {
         _autorizar();
         if (_baseLocal.cursor != cursor) throw StateError('O cursor mudou durante a consulta.');
-        aplicarDelta(lote);
+        _aplicarDelta(lote);
       });
     } else {
       final clientes = await remoto.listar();
@@ -120,16 +121,23 @@ final class RepositorioClientes {
       if (!['documentos','enderecos','contatos'].contains(grupo) || (acao == 'preferir' && grupo == 'documentos')) {
         throw ArgumentError.value(grupo);
       }
-      final pendente = cliente.copiar(estadoLocal: EstadoLocalCliente.pendente);
-      _fila.adicionar(OperacaoLocal(id: _geradorIdentificador.gerar(), entidade: _entidade, registroId: id,
+      final carga = Map<String,Object?>.of(corpo);
+      if (acao == 'adicionar' || acao == 'substituir') {
+        carga.putIfAbsent('id', _geradorIdentificador.gerar);
+        carga.putIfAbsent('inicioEm', () => DateTime.now().toUtc().toIso8601String());
+      }
+      final operacao = OperacaoLocal(id: _geradorIdentificador.gerar(), entidade: _entidade, registroId: id,
         tipo: TipoOperacaoLocal.alterar, versaoBase: cliente.versao, dependeDe: _operacoes(id).lastOrNull?.id,
-        dados: {'grupoFilho': grupo, 'acaoFilho': acao, 'filhoId': filho, 'corpo': Map.of(corpo)}));
-      _persistir(pendente);
+        dados: {'grupoFilho': grupo, 'acaoFilho': acao, 'filhoId': filho, 'corpo': carga});
+      final projetado = _projetar(cliente, operacao);
+      _fila.adicionar(operacao);
+      _persistir(projetado.copiar(estadoLocal: EstadoLocalCliente.pendente));
     });
 
   Future<void> sincronizar() => _envio ??= _comAcesso(_enviarFila).whenComplete(() { _envio = null; });
 
   Future<void> _enviarFila() async {
+    ultimoEnvioConfirmado = false;
     for (final id in _fila.pendentes.where((op) => op.entidade == _entidade).map((op) => op.id).toList()) {
       final op = await _baseLocal.transacionar(() {
         _autorizar();
@@ -148,17 +156,12 @@ final class RepositorioClientes {
           _autorizar();
           if (!_fila.pendentes.any((x) => x.id == id)) return;
           _fila.confirmar(id);
+          ultimoEnvioConfirmado = true;
           for (final proxima in _operacoes(op.registroId).where((x) => x.dependeDe == id)) {
             _fila.substituir(proxima.atualizar(versao: confirmado.versao, liberar: true));
           }
           final restantes = _operacoes(op.registroId);
-          final mestres = restantes.where((x) => !x.dados.containsKey('grupoFilho'));
-          var exibido = confirmado;
-          if (mestres.isNotEmpty) {
-            final rascunho = ModeloCliente.fromJson(mestres.last.dados);
-            exibido = confirmado.copiar(nomeAbreviado: rascunho.nomeAbreviado, razaoSocial: rascunho.razaoSocial,
-              situacaoPadraoId: rascunho.situacaoPadraoId, codigoErpPadrao: rascunho.codigoErpPadrao);
-          }
+          final exibido = restantes.fold(confirmado, _projetar);
           _persistir(exibido.copiar(estadoLocal: restantes.isEmpty ? EstadoLocalCliente.confirmado : EstadoLocalCliente.pendente, motivo: null));
         });
       } on ConflitoClienteRemoto catch (e) {
@@ -169,6 +172,46 @@ final class RepositorioClientes {
         await _marcar(op, EstadoOperacao.rejeitada, e.mensagem);
       }
     }
+  }
+
+  ModeloCliente _projetar(ModeloCliente cliente, OperacaoLocal operacao) {
+    final grupo = operacao.dados['grupoFilho'] as String?;
+    if (grupo == null) {
+      final r = ModeloCliente.fromJson(operacao.dados);
+      return cliente.copiar(nomeAbreviado: r.nomeAbreviado, razaoSocial: r.razaoSocial,
+        situacaoPadraoId: r.situacaoPadraoId, codigoErpPadrao: r.codigoErpPadrao);
+    }
+    final acao = operacao.dados['acaoFilho'];
+    final id = operacao.dados['filhoId'];
+    final carga = Map<String,Object?>.from(operacao.dados['corpo'] as Map);
+    final itens = cliente.filhos(grupo).map((x) => Map<String,Object?>.of(x)).toList();
+    final indice = itens.indexWhere((x) => x['id'] == id);
+    switch (acao) {
+      case 'adicionar':
+        if (!itens.any((x) => x['id'] == carga['id'])) itens.add(carga);
+      case 'corrigir':
+        if (indice >= 0) itens[indice].addAll(carga);
+      case 'substituir':
+        final anterior = indice < 0 ? <String,Object?>{} : Map<String,Object?>.of(itens[indice]);
+        if (indice >= 0) itens[indice]['fimEm'] = carga['inicioEm'];
+        if (!itens.any((x) => x['id'] == carga['id'])) itens.add({...anterior, 'fimEm': null, ...carga});
+      case 'preferir':
+        final vigente = DateTime.tryParse(carga['momento'] as String? ?? '');
+        if (vigente != null && vigente.isAfter(DateTime.now())) break;
+        final contatos = grupo == 'contatos';
+        final campo = contatos ? 'finalidades' : 'tipos';
+        for (final item in itens) {
+          final vinculos = item[campo] as List? ?? [];
+          item[campo] = vinculos.map((v) {
+            final tipo = Map<String,Object?>.from(v as Map);
+            if (tipo[contatos ? 'tipoContatoId' : 'tipoId'] == carga['tipoId']) {
+              tipo[contatos ? 'principal' : 'padrao'] = item['id'] == id;
+            }
+            return tipo;
+          }).toList();
+        }
+    }
+    return ModeloCliente.fromJson({...cliente.paraJson(), grupo: itens});
   }
 
   Future<void> _marcar(OperacaoLocal op, EstadoOperacao estado, String motivo) =>
@@ -207,7 +250,10 @@ final class RepositorioClientes {
     });
   });
 
-  void aplicarDelta(LoteDeltaLocal lote) {
+  Future<void> aplicarDelta(LoteDeltaLocal lote) =>
+    _baseLocal.transacionar(() => _aplicarDelta(lote));
+
+  void _aplicarDelta(LoteDeltaLocal lote) {
     _autorizar();
     final sincronizador = SincronizadorLocal(_baseLocal);
     final ids = <String>{};

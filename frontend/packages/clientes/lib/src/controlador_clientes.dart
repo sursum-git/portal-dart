@@ -74,8 +74,9 @@ final class ControladorClientes extends ChangeNotifier {
     _mensagemErro = null;
     _notificar();
     try {
-      await _repositorio.sincronizar();
       if (_repositorio.usaDelta) await _repositorio.carregarRemoto();
+      await _repositorio.sincronizar();
+      if (_repositorio.usaDelta && _repositorio.ultimoEnvioConfirmado) await _repositorio.carregarRemoto();
     } on Object catch (erro) {
       _mensagemErro = erro.toString();
     } finally {

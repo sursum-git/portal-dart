@@ -265,8 +265,12 @@ final class ControladorClientes
             do {
                 $pagina = $this->servico->listar($contexto, $unidade,
                     new FiltroClientes($contexto->contratanteId, limite: 200, deslocamento: $deslocamento));
+                $revogados = $this->foraDoEscopoOffline($contexto, $pagina);
                 $conflitos = $this->clientesComConflito($pagina, $unidade);
                 foreach ($pagina as $cliente) {
+                    if (isset($revogados[$cliente->id()])) {
+                        continue;
+                    }
                     $dados = $this->serializar($cliente, $unidade, $conflitos);
                     $id = $cliente->id();
                     $atual[$id] = ['hash' => hash('sha256', json_encode($dados, JSON_THROW_ON_ERROR)),
@@ -938,6 +942,23 @@ final class ControladorClientes
             'enderecos' => array_map(fn (EnderecoCliente $item): array => $this->serializarEndereco($item), $cliente->enderecos()),
             'contatos' => array_map(fn (ContatoCliente $item): array => $this->serializarContato($item), $cliente->contatos()),
         ];
+    }
+
+    /** @param list<Cliente> $pagina @return array<string, true> */
+    private function foraDoEscopoOffline(ContextoAcesso $contexto, array $pagina): array
+    {
+        if ($pagina === []) {
+            return [];
+        }
+        $ids = array_map(static fn (Cliente $cliente): string => $cliente->id(), $pagina);
+        $lugares = implode(',', array_fill(0, count($ids), '?'));
+        $consulta = $this->pdo->prepare("SELECT r.registro_id FROM registro_sincronizacao r
+            WHERE r.contratante_id = ? AND r.entidade = 'cliente' AND r.registro_id IN ($lugares)
+            AND (r.excluido OR NOT EXISTS (SELECT 1 FROM escopo_sincronizacao_usuario e
+                WHERE e.contratante_id = r.contratante_id AND e.entidade = r.entidade
+                AND e.registro_id = r.registro_id AND e.usuario_id = ?))");
+        $consulta->execute([$contexto->contratanteId, ...$ids, $contexto->usuarioId]);
+        return array_fill_keys($consulta->fetchAll(PDO::FETCH_COLUMN), true);
     }
 
     /** @return array<string, mixed> */
