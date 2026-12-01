@@ -104,6 +104,7 @@ try {
             nomeAbreviado = 'Smoke Bloco A'
             razaoSocial = 'Smoke Bloco A Ltda'
         } | ConvertTo-Json
+        $cabecalhos['Idempotency-Key'] = [Guid]::NewGuid().ToString()
         $criacao = Invoke-WebRequest -UseBasicParsing -Uri $urlClientes -Method Post -Headers $cabecalhos -ContentType 'application/json' -Body $corpo
         Exigir ($criacao.StatusCode -eq 201) 'A criação autenticada de Cliente não retornou HTTP 201.'
         Exigir (-not [string]::IsNullOrWhiteSpace([string]$criacao.Headers['X-Correlacao'])) 'A criação não retornou X-Correlacao.'
@@ -113,9 +114,14 @@ try {
 
         $edicao = @{ unidadeId = [string]$preparacao.unidadeId; versao = 1; codigoErpPadrao = 'SMOKE-1' } | ConvertTo-Json
         $urlCliente = "${urlClientes}/$($preparacao.clienteId)"
+        $cabecalhos['Idempotency-Key'] = [Guid]::NewGuid().ToString()
         $alteracao = Invoke-WebRequest -Uri $urlCliente -Method Patch -Headers $cabecalhos -ContentType 'application/json' -Body $edicao
         Exigir ($alteracao.StatusCode -eq 200) 'A alteração cadastral não retornou HTTP 200.'
         Exigir ([string]$alteracao.Headers['X-Versao'] -eq '2') 'A alteração não devolveu a versão 2.'
+        $reenvio = Invoke-WebRequest -Uri $urlCliente -Method Patch -Headers $cabecalhos -ContentType 'application/json' -Body $edicao
+        Exigir ($reenvio.Content -ceq $alteracao.Content) 'O reenvio de PATCH mudou a resposta.'
+        Exigir ([string]$reenvio.Headers['X-Correlacao'] -eq [string]$alteracao.Headers['X-Correlacao']) 'O reenvio perdeu a correlação original.'
+        $cabecalhos['Idempotency-Key'] = [Guid]::NewGuid().ToString()
         $repeticao = Invoke-WebRequest -Uri $urlCliente -Method Patch -Headers $cabecalhos -ContentType 'application/json' -Body $edicao -SkipHttpErrorCheck
         Exigir ($repeticao.StatusCode -eq 409) 'A versão vencida deveria retornar HTTP 409.'
 
@@ -129,6 +135,36 @@ try {
         $listaFinal = Invoke-WebRequest -UseBasicParsing -Uri "${urlClientes}?unidadeId=$consultaUnidade" -Headers $cabecalhos
         $clientes = ($listaFinal.Content | ConvertFrom-Json).itens
         Exigir (@($clientes | Where-Object { $_.id -eq $preparacao.clienteId }).Count -eq 1) 'A listagem final não contém exatamente uma vez o Cliente criado.'
+
+        $invalida = Invoke-WebRequest -Uri $urlClientes -Method Post -Headers $cabecalhos -ContentType 'application/json' -Body '{' -SkipHttpErrorCheck
+        $erro = $invalida.Content | ConvertFrom-Json
+        Exigir ($invalida.StatusCode -eq 400 -and $erro.correlacao -and $erro.correlacao -eq [string]$invalida.Headers['X-Correlacao']) 'JSON malformado perdeu o código ou a correlação.'
+        $temporario = Join-Path ([IO.Path]::GetTempPath()) ("contrato-clientes-" + [Guid]::NewGuid() + ".json")
+        try {
+            $npx = if ($IsWindows) { 'npx.cmd' } else { 'npx' }
+            & $npx --yes '@redocly/cli@latest' bundle contratos/openapi/clientes.yaml --dereferenced -o $temporario
+            Exigir ($LASTEXITCODE -eq 0) 'Não foi possível resolver o contrato de Clientes.'
+            $contrato = Get-Content -Raw $temporario | ConvertFrom-Json -AsHashtable
+            $amostras = @(
+                @('/api/clientes', 'get', '200', $listaFinal.Content),
+                @('/api/clientes', 'post', '201', $criacao.Content),
+                @('/api/clientes', 'post', '400', $invalida.Content),
+                @('/api/clientes/{id}', 'patch', '409', $repeticao.Content)
+            )
+            foreach ($colecao in @('unidades', 'documentos', 'enderecos', 'contatos')) {
+                $filhos = Invoke-WebRequest -Uri "$urlCliente/${colecao}?unidadeId=$consultaUnidade" -Headers $cabecalhos
+                $amostras += ,@("/api/clientes/{id}/$colecao", 'get', '200', $filhos.Content)
+            }
+            $catalogo = Invoke-WebRequest -Uri "$urlClientes/catalogos/situacoes?unidadeId=$consultaUnidade" -Headers $cabecalhos
+            $amostras += ,@('/api/clientes/catalogos/situacoes', 'get', '200', $catalogo.Content)
+            foreach ($amostra in $amostras) {
+                $rota, $metodo, $status, $instancia = $amostra
+                $esquema = $contrato.paths[$rota][$metodo].responses[$status].content['application/json'].schema | ConvertTo-Json -Depth 90
+                Exigir (Test-Json -Json $instancia -Schema $esquema) "Resposta fora do esquema de $metodo $rota $status."
+            }
+        } finally {
+            Remove-Item $temporario -ErrorAction SilentlyContinue
+        }
 
         Gravar-ResultadoSmoke
         Write-Host 'Bloco A de Cliente validado: suíte cumulativa e smoke HTTP autenticado aprovados.'
