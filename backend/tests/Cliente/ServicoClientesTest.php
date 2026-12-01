@@ -81,7 +81,9 @@ return static function (SuiteCore $suite): void {
                 $clienteId,
                 $ids['unidade'],
                 1,
-                static function ($cliente): void {\n                    $cliente->alterarCodigoErpPadrao('ERP-200');\n                },
+                static function ($cliente): void {
+                    $cliente->alterarCodigoErpPadrao('ERP-200');
+                },
                 $metadados,
             );
             igual(2, $alterado->versao());
@@ -217,7 +219,9 @@ return static function (SuiteCore $suite): void {
                 $clienteId,
                 $ids['unidade'],
                 0,
-                static function ($cliente): void {\n                    $cliente->alterarCodigoErpPadrao('NÃO GRAVAR');\n                },
+                static function ($cliente): void {
+                    $cliente->alterarCodigoErpPadrao('NÃO GRAVAR');
+                },
                 $metadados,
             ));
             igual(1, $repositorio->obter($ids['contratante'], $clienteId)->versao());
