@@ -1,0 +1,474 @@
+openapi: 3.1.0
+info:
+  title: Cadastro de Clientes
+  version: 0.1.0
+  description: Contrato base do cadastro de Clientes por contratante.
+  license:
+    name: Proprietária
+servers:
+  - url: /
+security:
+  - tokenAcesso: []
+paths:
+  /api/clientes:
+    get:
+      operationId: listarClientes
+      summary: Lista Clientes disponíveis para consulta
+      responses:
+        '200':
+          description: Clientes encontrados
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Cliente'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+    post:
+      operationId: criarCliente
+      summary: Cria um Cliente e o habilita na unidade de origem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CriacaoCliente'}
+      responses:
+        '201':
+          description: Cliente criado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Cliente'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+  /api/clientes/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+    get:
+      operationId: consultarCliente
+      summary: Consulta um Cliente
+      responses:
+        '200':
+          description: Cliente encontrado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Cliente'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+    patch:
+      operationId: alterarCliente
+      summary: Altera dados do Cliente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AlteracaoCliente'}
+      responses:
+        '200':
+          description: Cliente alterado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Cliente'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+  /api/clientes/{id}/unidades:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+    get:
+      operationId: listarUnidadesCliente
+      summary: Lista unidades vinculadas ao Cliente
+      responses:
+        '200':
+          description: Unidades vinculadas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/UnidadeCliente'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+  /api/clientes/{id}/documentos:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+    get:
+      operationId: listarDocumentosCliente
+      summary: Lista documentos do Cliente
+      responses:
+        '200':
+          description: Lista de documentos
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DocumentoCliente'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+    post:
+      operationId: adicionarDocumentoCliente
+      summary: Adiciona um documento ao Cliente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InclusaoDocumentoCliente'}
+      responses:
+        '201':
+          description: Registro de documento criado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentoCliente'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+  /api/clientes/{id}/enderecos:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+    get:
+      operationId: listarEnderecosCliente
+      summary: Lista endereços do Cliente
+      responses:
+        '200':
+          description: Lista de endereços
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/EnderecoCliente'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+    post:
+      operationId: adicionarEnderecoCliente
+      summary: Adiciona um endereço ao Cliente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InclusaoEnderecoCliente'}
+      responses:
+        '201':
+          description: Registro de endereço criado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EnderecoCliente'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+  /api/clientes/{id}/contatos:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+    get:
+      operationId: listarContatosCliente
+      summary: Lista contatos do Cliente
+      responses:
+        '200':
+          description: Lista de contatos
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ContatoCliente'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+    post:
+      operationId: adicionarContatoCliente
+      summary: Adiciona um contato ao Cliente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InclusaoContatoCliente'}
+      responses:
+        '201':
+          description: Registro de contato criado
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ContatoCliente'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+  /api/clientes/catalogos/situacoes:
+    get:
+      operationId: listarCatalogoSituacoesCliente
+      summary: Lista situações de Cliente para o cadastro
+      responses:
+        '200':
+          description: Catálogo de situações de Cliente
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+  /api/clientes/catalogos/tipos-documento:
+    get:
+      operationId: listarCatalogoTiposDocumentoCliente
+      summary: Lista tipos de documento para o cadastro
+      responses:
+        '200':
+          description: Catálogo de tipos de documento
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+  /api/clientes/catalogos/paises:
+    get:
+      operationId: listarCatalogoPaisesCliente
+      summary: Lista países para o cadastro
+      responses:
+        '200':
+          description: Catálogo de países
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+  /api/clientes/catalogos/estados:
+    get:
+      operationId: listarCatalogoEstadosCliente
+      summary: Lista estados para o cadastro
+      responses:
+        '200':
+          description: Catálogo de estados
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+  /api/clientes/catalogos/cidades:
+    get:
+      operationId: listarCatalogoCidadesCliente
+      summary: Lista cidades para o cadastro
+      responses:
+        '200':
+          description: Catálogo de cidades
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+  /api/clientes/catalogos/bairros:
+    get:
+      operationId: listarCatalogoBairrosCliente
+      summary: Lista bairros para o cadastro
+      responses:
+        '200':
+          description: Catálogo de bairros
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+  /api/clientes/catalogos/tipos-endereco:
+    get:
+      operationId: listarCatalogoTiposEnderecoCliente
+      summary: Lista tipos de endereço para o cadastro
+      responses:
+        '200':
+          description: Catálogo de tipos de endereço
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+  /api/clientes/catalogos/tipos-contato:
+    get:
+      operationId: listarCatalogoTiposContatoCliente
+      summary: Lista finalidades de contato para o cadastro
+      responses:
+        '200':
+          description: Catálogo de finalidades de contato
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+  /api/clientes/catalogos/aplicativos-comunicacao:
+    get:
+      operationId: listarCatalogoAplicativosComunicacaoCliente
+      summary: Lista aplicativos de comunicação para o cadastro
+      responses:
+        '200':
+          description: Catálogo de aplicativos de comunicação
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+components:
+  securitySchemes:
+    tokenAcesso:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    ClienteId:
+      name: id
+      in: path
+      required: true
+      description: Identificador interno do Cliente
+      schema: {type: string, format: uuid}
+  responses:
+    erroRequisicao:
+      description: Requisição inválida
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Erro'}
+    erroAutenticacao:
+      description: Autenticação necessária
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Erro'}
+    erroPermissao:
+      description: Acesso não autorizado
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Erro'}
+    erroNaoEncontrado:
+      description: Recurso não encontrado
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Erro'}
+    erroConflito:
+      description: Conflito com o estado atual do cadastro
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Erro'}
+  schemas:
+    Cliente:
+      type: object
+      required: [id, nomeAbreviado, razaoSocial, situacaoPadraoId, versao]
+      properties:
+        id: {type: string, format: uuid, readOnly: true}
+        nomeAbreviado: {type: [string, 'null'], maxLength: 160}
+        razaoSocial: {type: [string, 'null'], maxLength: 255}
+        codigoErpPadrao: {type: [string, 'null'], maxLength: 120}
+        situacaoPadraoId: {type: string, format: uuid}
+        versao: {type: integer, format: int64, minimum: 1}
+    CriacaoCliente:
+      type: object
+      required: [nomeAbreviado, razaoSocial, unidadeId]
+      properties:
+        nomeAbreviado: {type: string, minLength: 1, maxLength: 160}
+        razaoSocial: {type: string, minLength: 1, maxLength: 255}
+        unidadeId: {type: string, format: uuid}
+        codigoErpPadrao: {type: [string, 'null'], maxLength: 120}
+    AlteracaoCliente:
+      type: object
+      required: [versao]
+      properties:
+        versao: {type: integer, format: int64, minimum: 1}
+        nomeAbreviado: {type: string, minLength: 1, maxLength: 160}
+        razaoSocial: {type: string, minLength: 1, maxLength: 255}
+        codigoErpPadrao: {type: [string, 'null'], maxLength: 120}
+        situacaoPadraoId: {type: string, format: uuid}
+    UnidadeCliente:
+      type: object
+      required: [unidadeId]
+      properties:
+        unidadeId: {type: string, format: uuid}
+        codigoErpExcecao: {type: [string, 'null'], maxLength: 120}
+        situacaoExcecaoId: {type: [string, 'null'], format: uuid}
+    InclusaoDocumentoCliente:
+      type: object
+      required: [tipoDocumentoId, valor, inicioEm]
+      properties:
+        tipoDocumentoId: {type: string, format: uuid}
+        valor: {type: string, minLength: 1, maxLength: 255}
+        inicioEm: {type: string, format: date-time}
+        fimEm: {type: [string, 'null'], format: date-time}
+    DocumentoCliente:
+      allOf:
+        - {$ref: '#/components/schemas/InclusaoDocumentoCliente'}
+        - type: object
+          required: [id]
+          properties:
+            id: {type: string, format: uuid, readOnly: true}
+    InclusaoEnderecoCliente:
+      type: object
+      required: [paisId, logradouro]
+      properties:
+        paisId: {type: string, format: uuid}
+        estadoId: {type: [string, 'null'], format: uuid}
+        cidadeId: {type: [string, 'null'], format: uuid}
+        bairroId: {type: [string, 'null'], format: uuid}
+        cep: {type: [string, 'null'], maxLength: 20}
+        logradouro: {type: string, minLength: 1, maxLength: 255}
+        numero: {type: [string, 'null'], maxLength: 32}
+        complemento: {type: [string, 'null'], maxLength: 255}
+        semNumero: {type: boolean}
+        cepGenerico: {type: boolean}
+        latitude: {type: [number, 'null'], minimum: -90, maximum: 90}
+        longitude: {type: [number, 'null'], minimum: -180, maximum: 180}
+        inicioEm: {type: string, format: date-time}
+        fimEm: {type: [string, 'null'], format: date-time}
+    EnderecoCliente:
+      allOf:
+        - {$ref: '#/components/schemas/InclusaoEnderecoCliente'}
+        - type: object
+          required: [id, inicioEm]
+          properties:
+            id: {type: string, format: uuid, readOnly: true}
+    InclusaoContatoCliente:
+      type: object
+      required: [meio, valor]
+      properties:
+        meio: {type: string, minLength: 1, maxLength: 80}
+        valor: {type: string, minLength: 1, maxLength: 255}
+        inicioEm: {type: string, format: date-time}
+        fimEm: {type: [string, 'null'], format: date-time}
+    ContatoCliente:
+      allOf:
+        - {$ref: '#/components/schemas/InclusaoContatoCliente'}
+        - type: object
+          required: [id, inicioEm]
+          properties:
+            id: {type: string, format: uuid, readOnly: true}
+    ItemCatalogoCliente:
+      type: object
+      required: [id, nome]
+      properties:
+        id: {type: string, format: uuid}
+        nome: {type: string}
+        codigo: {type: string}
+    Erro:
+      type: object
+      required: [codigo, mensagem]
+      properties:
+        codigo: {type: string}
+        mensagem: {type: string}

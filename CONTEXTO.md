@@ -1,6 +1,6 @@
 # Índice de contexto do portal-dart
 
-**Atualizado em:** 30/11/2026 23h (Fortaleza)
+**Atualizado em:** 01/12/2026 06h (Fortaleza)
 **Regra de manutenção:** todo chat/agente deste projeto deve ler este arquivo antes de trabalhar e atualizá-lo depois de qualquer mudança relevante. Ver `AGENTS.md`.
 
 ## Objetivo do projeto
@@ -17,7 +17,7 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Suíte cumulativa | Validada no GitHub Actions. 57 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #5](https://github.com/sursum-git/portal-dart/actions/runs/46557336366) |
 | Tema visual | Publicação, troca automática e reversão validadas | `docs/validacoes/fase-0.md` |
 | Fase 8 | Aberta; desenho e planos técnicos de Cliente concluídos | `docs/validacoes/fase-8.md` |
-| Código comercial da fase 8 | Não iniciado; execução com agentes independentes aprovada | `docs/superpowers/specs/2026-11-30-cliente-design.md` |
+| Código comercial da fase 8 | Task 1 do Bloco A implementada e validada no PostgreSQL local | `backend/migrations/009_criar_cliente.sql` e `contratos/openapi/clientes.yaml` |
 | Git local | Commit-base `9d74618`; branch isolada `feature/cliente-fase-8` | `work/portal-dart-source/.worktrees/cliente-fase-8` |
 | GitHub público | Base inicial publicada na branch `main`; README automático substituído pelo README do projeto | `https://github.com/sursum-git/portal-dart` |
 
@@ -95,6 +95,10 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 
 - A execução #5 do GitHub Actions validou a Task 0 no commit remoto `7ae8096`. O job `suite` concluiu com sucesso. Regressão PHP com 21 testes e zero falhas, PHPUnit com 27 testes e 65 asserções, três análises Flutter/Dart sem problemas e três contratos OpenAPI validados. O artefato `relatorios-junit` foi publicado e o reporter confirmou 57 aprovados, zero ignorados e zero falhas. [GitHub Actions #5](https://github.com/sursum-git/portal-dart/actions/runs/46557336366)
 
+- A Task 1 do Bloco A adicionou as 18 tabelas de Cliente em `backend/migrations/009_criar_cliente.sql`, com UUID imutável, referências por contratante, vigência de documentos e unicidade dos endereços padrão e contatos principais. A auditoria existente passou a aceitar origem, IP, sistema operacional e equipamento opcionais.
+- O contrato `contratos/openapi/clientes.yaml` define o cadastro, as unidades, os documentos, os endereços, os contatos e a consulta de catálogos. Os testes em `backend/tests/Cliente` entram na regressão existente e têm execução focada em `backend/tests/executar_cliente.php`.
+- As nove migrações foram aplicadas e reaplicadas em PostgreSQL 18.3 isolado. Uma auditoria anterior foi preservada. A subsuíte de Cliente passou com 6 testes e a regressão cumulativa com 27, ambos sem falhas. A execução no PostgreSQL 17 do ambiente Docker fica para o GitHub Actions porque o daemon local está indisponível. A validação funcional fica para as próximas etapas.
+
 ## Próximo passo
 
-Iniciar a implementação do Bloco A de Cliente pela Task 1.
+Implementar o domínio de Cliente, unidade e situação na Task 2 do Bloco A.
