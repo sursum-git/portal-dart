@@ -194,6 +194,8 @@ A 014 guardava apenas um hash e a resposta. A primeira implementação podia red
 
 Na fronteira HTTP o serviço valida a sintaxe JSON e lê os literais numéricos antes de converter a árvore. Inteiros precisam caber na faixa do PHP e o valor decimal de um número fracionário deve sobreviver à conversão de ida e volta. Representações decimais equivalentes como `0.10` e `0.1` são aceitas. Os dígitos dentro de textos continuam sendo texto. Uma perda de precisão gera 422 `numero_json_invalido` antes de qualquer recibo. Os vínculos de tipos de endereço e finalidades de contato aceitam somente seus campos documentados. A correção parcial que envia bairro não nulo e estado explicitamente nulo também é inválida no contrato.
 
+O commit de produção `89b56f1` passou na [execução GREEN #80](https://github.com/sursum-git/portal-dart/actions/runs/46716931919). O relatório cumulativo registrou 220 testes aprovados, zero falhas e zero ignorados. A execução inclui 174 testes PHP próprios, 27 casos PHPUnit com 69 asserções, a suíte Flutter, as instâncias do contrato OpenAPI e o smoke HTTP. [Relatórios JUnit](https://github.com/sursum-git/portal-dart/actions/runs/46716931919/artifacts/15526760212)
+
 ## Próximo passo
 
 Implementar inbox idempotente, combinação e conflito por campo na Task 3 do Bloco B; a validação humana visual do Bloco A continua pendente.
