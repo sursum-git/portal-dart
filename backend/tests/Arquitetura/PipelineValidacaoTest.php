@@ -8,12 +8,19 @@ use PHPUnit\Framework\TestCase;
 
 final class PipelineValidacaoTest extends TestCase
 {
-    public function testPipelineExecutaSuiteCentralEPublicaJUnit(): void
+    public function testPipelineExecutaValidacaoIntegradaSuiteCentralEPublicaJUnit(): void
     {
         $raiz = dirname(__DIR__, 3);
         $workflow = (string) file_get_contents($raiz . '/.github/workflows/validacao.yml');
-        self::assertFileExists($raiz . '/scripts/executar-suite-testes.ps1');
-        self::assertStringContainsString('./scripts/executar-suite-testes.ps1', $workflow);
+        $caminhoValidacao = $raiz . '/scripts/validar-cliente-bloco-a.ps1';
+        self::assertFileExists($caminhoValidacao);
+        $validacao = (string) file_get_contents($caminhoValidacao);
+
+        self::assertStringContainsString('./scripts/validar-cliente-bloco-a.ps1', $workflow);
+        self::assertStringContainsString("executar-suite-testes.ps1", $validacao);
+        self::assertStringContainsString('preparar-smoke-cliente.php', $validacao);
+        self::assertStringContainsString('/api/diagnostico', $validacao);
+        self::assertStringContainsString('/api/clientes', $validacao);
         self::assertStringContainsString('pull_request:', $workflow);
         self::assertStringContainsString('branches: [main]', $workflow);
         self::assertMatchesRegularExpression(
