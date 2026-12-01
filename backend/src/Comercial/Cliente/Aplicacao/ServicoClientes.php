@@ -157,11 +157,14 @@ final readonly class ServicoClientes
     ): Cliente {
         return $this->modificar($contexto, $clienteId, $unidadeId, $versaoEsperada, 'alterar', $metadados,
             function (Cliente $cliente) use ($contexto, $unidadeId, $dados, $situacao): void {
-                if (strcasecmp($cliente->situacao()->id(), $situacao->id()) !== 0) {
+                $mudarSituacao = strcasecmp($cliente->situacao()->id(), $situacao->id()) !== 0;
+                if ($mudarSituacao) {
                     $this->exigir($contexto, 'alterar_situacao', $cliente->contratanteId(), $unidadeId);
-                    $cliente->alterarSituacao($situacao);
                 }
                 $this->aplicarDadosCadastrais($cliente, $dados);
+                if ($mudarSituacao) {
+                    $cliente->alterarSituacao($situacao);
+                }
             });
     }
 

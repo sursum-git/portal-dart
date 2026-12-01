@@ -337,15 +337,21 @@ final class ControladorClientes
         $unidade = $this->unidade($corpo, $cabecalhos);
         $versao = $this->inteiro($corpo['versao'] ?? null, 'versao');
         $meta = $this->metadados($cabecalhos, $correlacao);
-        $camposEndereco = ['paisId', 'estadoId', 'cidadeId', 'bairroId', 'cep', 'logradouro', 'numero',
-            'complemento', 'semNumero', 'cepGenerico', 'latitude', 'longitude', 'origem'];
+        $dados = array_diff_key($corpo, array_flip(['unidadeId', 'versao']));
+        $permitidos = match ($colecao) {
+            'documentos' => ['valor'],
+            'enderecos' => ['paisId', 'estadoId', 'cidadeId', 'bairroId', 'cep', 'logradouro', 'numero',
+                'complemento', 'semNumero', 'cepGenerico', 'latitude', 'longitude', 'origem'],
+            'contatos' => ['meio', 'valor', 'origem'],
+        };
+        if ($dados === [] || array_diff(array_keys($dados), $permitidos) !== []) {
+            throw new InvalidArgumentException('Campos inválidos para a correção do registro.');
+        }
         $cliente = match ($colecao) {
             'documentos' => $this->servico->corrigirDocumento($contexto, $clienteId, $unidade, $versao, $registroId,
-                $this->texto($corpo, 'valor'), $meta),
-            'enderecos' => $this->servico->corrigirEndereco($contexto, $clienteId, $unidade, $versao, $registroId,
-                array_intersect_key($corpo, array_flip($camposEndereco)), $meta),
-            'contatos' => $this->servico->corrigirContato($contexto, $clienteId, $unidade, $versao, $registroId,
-                array_intersect_key($corpo, array_flip(['meio', 'valor', 'origem'])), $meta),
+                $this->texto($dados, 'valor'), $meta),
+            'enderecos' => $this->servico->corrigirEndereco($contexto, $clienteId, $unidade, $versao, $registroId, $dados, $meta),
+            'contatos' => $this->servico->corrigirContato($contexto, $clienteId, $unidade, $versao, $registroId, $dados, $meta),
         };
 
         return RespostaCliente::sucesso(200, $this->serializar($cliente), $correlacao, $cliente->versao());
