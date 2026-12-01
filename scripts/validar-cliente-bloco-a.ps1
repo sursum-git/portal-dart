@@ -104,6 +104,10 @@ try {
             nomeAbreviado = 'Smoke Bloco A'
             razaoSocial = 'Smoke Bloco A Ltda'
         } | ConvertTo-Json
+        $baseCriacao = $corpo.TrimEnd()
+        $baseCriacao = $baseCriacao.Substring(0, $baseCriacao.Length - 1)
+        $estrutura = ',"extensao":[{},[],{"campos":{"a":"1","b":1,"c":true,"d":null}}]}'
+        $corpo = $baseCriacao + $estrutura
         $cabecalhos['Idempotency-Key'] = [Guid]::NewGuid().ToString()
         $criacao = Invoke-WebRequest -UseBasicParsing -Uri $urlClientes -Method Post -Headers $cabecalhos -ContentType 'application/json' -Body $corpo
         Exigir ($criacao.StatusCode -eq 201) 'A criação autenticada de Cliente não retornou HTTP 201.'
@@ -111,6 +115,13 @@ try {
         $clienteCriado = $criacao.Content | ConvertFrom-Json
         Exigir ($clienteCriado.id -eq $preparacao.clienteId) 'A criação retornou outro identificador de Cliente.'
         Exigir ($clienteCriado.versao -eq 1) 'A criação não iniciou o Cliente na versão 1.'
+
+        $outraOrdem = $baseCriacao + ',"extensao":[{},[],{"campos":{"d":null,"c":true,"b":1,"a":"1"}}]}'
+        $reenvioCriacao = Invoke-WebRequest -Uri $urlClientes -Method Post -Headers $cabecalhos -ContentType 'application/json' -Body $outraOrdem
+        Exigir ($reenvioCriacao.Content -ceq $criacao.Content) 'O replay do POST alterou o cadastro ao reordenar um objeto interno.'
+        $formaDistinta = $baseCriacao + $estrutura.Replace('[{},[],', '[[],[],')
+        $conflitoForma = Invoke-WebRequest -Uri $urlClientes -Method Post -Headers $cabecalhos -ContentType 'application/json' -Body $formaDistinta -SkipHttpErrorCheck
+        Exigir ($conflitoForma.StatusCode -eq 409 -and ($conflitoForma.Content | ConvertFrom-Json).codigo -eq 'conflito_idempotencia') 'O recibo confundiu um objeto vazio com uma lista.'
 
         $edicao = @{ unidadeId = [string]$preparacao.unidadeId; versao = 1; codigoErpPadrao = 'SMOKE-1' } | ConvertTo-Json
         $urlCliente = "${urlClientes}/$($preparacao.clienteId)"
@@ -145,6 +156,42 @@ try {
             & $npx --yes '@redocly/cli@latest' bundle contratos/openapi/clientes.yaml --dereferenced -o $temporario
             Exigir ($LASTEXITCODE -eq 0) 'Não foi possível resolver o contrato de Clientes.'
             $contrato = Get-Content -Raw $temporario | ConvertFrom-Json -AsHashtable
+            $comum = @{ unidadeId = $preparacao.unidadeId; versao = 2 }
+            $inicio = '2026-12-01T12:00:00Z'
+            $uuid = [string]$preparacao.unidadeId
+            $casosEntrada = @(
+                @('documentos', 'patch', @{ valor = '123' }, $true),
+                @('documentos', 'patch', @{ meio = 'email' }, $false),
+                @('contatos', 'patch', @{ meio = 'email' }, $true),
+                @('contatos', 'patch', @{ extra = 1 }, $false),
+                @('enderecos', 'patch', @{ cidadeId = $uuid }, $true),
+                @('enderecos', 'patch', @{ cidadeId = $uuid; estadoId = $null }, $false),
+                @('enderecos', 'patch', @{ bairroId = $uuid; cidadeId = $null }, $false),
+                @('enderecos', 'patch', @{ semNumero = $true; numero = '7' }, $false),
+                @('enderecos', 'patch', @{}, $false),
+                @('documentos', 'post', @{ inicioEm = $inicio; valor = '123' }, $true),
+                @('documentos', 'post', @{ valor = '123' }, $false),
+                @('contatos', 'post', @{ inicioEm = $inicio; meio = 'email'; valor = 'a@example.test' }, $true),
+                @('contatos', 'post', @{ inicioEm = $inicio; valor = 'a@example.test' }, $false),
+                @('contatos', 'post', @{ inicioEm = $inicio; meio = 'email' }, $false),
+                @('enderecos', 'post', @{ inicioEm = $inicio; paisId = $uuid; logradouro = 'Rua'; semNumero = $true }, $true),
+                @('enderecos', 'post', @{ inicioEm = $inicio; paisId = $uuid; logradouro = 'Rua'; numero = '7'; cidadeId = $uuid }, $false),
+                @('enderecos', 'post', @{ inicioEm = $inicio; paisId = $uuid; logradouro = 'Rua'; numero = '7'; bairroId = $uuid }, $false),
+                @('enderecos', 'post', @{ inicioEm = $inicio; paisId = $uuid; logradouro = 'Rua'; numero = '7'; semNumero = $true }, $false)
+            )
+            foreach ($caso in $casosEntrada) {
+                $colecao, $metodo, $campos, $esperado = $caso
+                $rota = "/api/clientes/{id}/$colecao/{registroId}"
+                if ($metodo -eq 'post') { $rota += '/substituicoes' }
+                $esquema = $contrato.paths[$rota][$metodo].requestBody.content['application/json'].schema | ConvertTo-Json -Depth 90
+                $instancia = ($comum + $campos) | ConvertTo-Json -Depth 8
+                $valido = Test-Json -Json $instancia -Schema $esquema -ErrorAction SilentlyContinue
+                Exigir ($valido -eq $esperado) "Esquema $metodo $rota divergiu para $instancia."
+            }
+            $cabecalhos['Idempotency-Key'] = [Guid]::NewGuid().ToString()
+            $extremo = '{"unidadeId":"' + $uuid + '","versao":2,"latitude":1e309}'
+            $coordenada = Invoke-WebRequest -Uri "$urlCliente/enderecos" -Method Post -Headers $cabecalhos -ContentType 'application/json' -Body $extremo -SkipHttpErrorCheck
+            Exigir ($coordenada.StatusCode -in @(400, 422)) 'Coordenada não representável deve gerar erro de entrada.'
             $amostras = @(
                 @('/api/clientes', 'get', '200', $listaFinal.Content),
                 @('/api/clientes', 'post', '201', $criacao.Content),

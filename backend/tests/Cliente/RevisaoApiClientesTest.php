@@ -310,4 +310,163 @@ return static function (SuiteCore $suite): void {
         });
     });
 
+    $suite->adicionar('Exemplo de ambiente pede geração de segredo sem fornecer credencial pronta', static function (): void {
+        $exemplo = file_get_contents(dirname(__DIR__, 3) . '/.env.exemplo');
+        verdadeiro(preg_match('/^APP_SECRET=\s*$/m', $exemplo) === 1);
+        verdadeiro(str_contains($exemplo, '32') && str_contains($exemplo, 'random_bytes'));
+    });
+
+    $suite->adicionar('Objetos aninhados com propriedades reordenadas recuperam o mesmo recibo', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            $http = prepararControladorHttpCliente($banco, $ids, ['criar']);
+            $chave = ['Idempotency-Key' => uuidPersistenciaCliente($banco)];
+            $dados = ['nomeAbreviado' => 'Offline', 'razaoSocial' => 'Offline Ltda', 'unidadeId' => $ids['unidade']];
+            $enviar = fn (string $json) => chamarApiRevisao($banco, $http, 'POST', '',
+                $dados + ['extensao' => json_decode($json, false, 32, JSON_THROW_ON_ERROR)], $chave);
+            $primeira = $enviar('{"campos":{"texto":"1","numero":1,"indicador":true,"vazio":null},"itens":[{},[]]}');
+            igual(201, $primeira->status);
+            $reenvio = $enviar('{"itens":[{},[]],"campos":{"vazio":null,"indicador":true,"numero":1,"texto":"1"}}');
+            igual(201, $reenvio->status);
+            igual($primeira->corpo, $reenvio->corpo);
+            igual($primeira->cabecalhos, $reenvio->cabecalhos);
+            foreach (['{"itens":[[],[]],"campos":{"texto":"1","numero":1,"indicador":true,"vazio":null}}',
+                '{"campos":{"texto":1,"numero":1,"indicador":true,"vazio":null},"itens":[{},[]]}',
+                '{"campos":{"texto":"1","numero":true,"indicador":true,"vazio":null},"itens":[{},[]]}',
+                '{"campos":{"texto":"1","numero":1,"indicador":null,"vazio":null},"itens":[{},[]]}'] as $diferente) {
+                $conflito = $enviar($diferente);
+                igual(409, $conflito->status);
+                igual('conflito_idempotencia', $conflito->corpo['codigo']);
+            }
+        });
+    });
+
+    $suite->adicionar('Uma chave em duas conexões produz um cadastro, uma auditoria e um recibo', static function (): void {
+        testarClienteEmDuasConexoes(static function (PDO $banco, PDO $outra, array $ids): void {
+            $primeiro = prepararControladorHttpCliente($banco, $ids, ['criar']);
+            $segundo = prepararControladorHttpCliente($outra, $ids, ['criar']);
+            $dados = ['unidadeId' => $ids['unidade'], 'nomeAbreviado' => 'Concorrente', 'razaoSocial' => 'Concorrente Ltda'];
+            $chave = ['Idempotency-Key' => uuidPersistenciaCliente($banco)];
+            $outra->exec("SET lock_timeout = '2s'");
+            $banco->beginTransaction();
+            $gravada = chamarApiRevisao($banco, $primeiro, 'POST', '', $dados, $chave);
+            igual(201, $gravada->status);
+            $simultanea = chamarApiRevisao($outra, $segundo, 'POST', '', $dados, $chave);
+            igual(409, $simultanea->status);
+            igual('operacao_em_andamento', $simultanea->corpo['codigo']);
+            $banco->commit();
+            $reenvio = chamarApiRevisao($outra, $segundo, 'POST', '', $dados, $chave);
+            igual(201, $reenvio->status);
+            igual($gravada->corpo, $reenvio->corpo);
+            igual($gravada->cabecalhos, $reenvio->cabecalhos);
+            $conflito = chamarApiRevisao($outra, $segundo, 'POST', '', ['nomeAbreviado' => 'Diferente'] + $dados, $chave);
+            igual(409, $conflito->status);
+            igual('conflito_idempotencia', $conflito->corpo['codigo']);
+            foreach (['cliente', 'auditoria_alteracao', 'idempotencia_http_cliente'] as $tabela) {
+                $quantidade = $outra->prepare("SELECT count(*) FROM $tabela WHERE contratante_id = ?");
+                $quantidade->execute([$ids['contratante']]);
+                igual(1, (int) $quantidade->fetchColumn(), $tabela);
+            }
+        });
+    });
+
+    $suite->adicionar('Preferência de contato ausente ou alheio tem o mesmo 404 do endereço', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            [, $id] = cenarioServicoCliente($banco, $ids);
+            $outro = prepararPersistenciaCliente($banco, 'outro');
+            [, $idOutro] = cenarioServicoCliente($banco, $outro);
+            $filho = uuidPersistenciaCliente($banco);
+            $cab = ['Idempotency-Key' => uuidPersistenciaCliente($banco)];
+            $privado = prepararControladorHttpCliente($banco, $outro, ['alterar']);
+            igual(201, chamarApiRevisao($banco, $privado, 'POST', '/' . $idOutro . '/contatos', [
+                'id' => $filho, 'unidadeId' => $outro['unidade'], 'versao' => 1,
+                'meio' => 'email', 'valor' => 'outro@example.test'], $cab)->status);
+            $http = prepararControladorHttpCliente($banco, $ids, ['alterar']);
+            $correlacao = uuidPersistenciaCliente($banco);
+            $erro = null;
+            foreach ([[$filho, 'contatos', 'principal'], [uuidPersistenciaCliente($banco), 'contatos', 'principal'],
+                      [uuidPersistenciaCliente($banco), 'enderecos', 'padrao']] as [$registro, $colecao, $preferencia]) {
+                $resposta = chamarApiRevisao($banco, $http, 'POST', "/$id/$colecao/$registro/$preferencia",
+                    ['unidadeId' => $ids['unidade'], 'versao' => 1, 'tipoId' => $ids['tipo_contato']], $cab, $correlacao);
+                igual(404, $resposta->status);
+                $erro ??= $resposta->corpo;
+                igual($erro, $resposta->corpo);
+            }
+            igual(1, count(historicoPersistenciaCliente($banco, $id)));
+        });
+    });
+
+    $suite->adicionar('Coordenada não finita recebe 422 antes de registrar o recibo', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            [, $id] = cenarioServicoCliente($banco, $ids);
+            $http = prepararControladorHttpCliente($banco, $ids, ['alterar']);
+            foreach (['latitude' => 1e309, 'longitude' => -1e309] as $campo => $extremo) {
+                $resposta = chamarApiRevisao($banco, $http, 'POST', '/' . $id . '/enderecos', ['unidadeId' => $ids['unidade'],
+                    'versao' => 1, 'paisId' => $ids['pais'], 'logradouro' => 'Rua', 'numero' => '10', $campo => $extremo],
+                    ['Idempotency-Key' => uuidPersistenciaCliente($banco)]);
+                igual(422, $resposta->status);
+            }
+            igual(1, count(historicoPersistenciaCliente($banco, $id)));
+            $q = $banco->prepare('SELECT count(*) FROM idempotencia_http_cliente WHERE contratante_id = ?');
+            $q->execute([$ids['contratante']]);
+            igual(0, (int) $q->fetchColumn());
+        });
+    });
+
+    $suite->adicionar('Endereço corrigido valida hierarquia e número na composição com os dados vigentes', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            [, $id] = cenarioServicoCliente($banco, $ids);
+            $estado = uuidPersistenciaCliente($banco);
+            $cidade = uuidPersistenciaCliente($banco);
+            foreach ([['estado', $estado, 'pais_id', $ids['pais']], ['cidade', $cidade, 'estado_id', $estado]] as [$tabela, $local, $campo, $pai]) {
+                inserirPersistenciaCliente($banco, $tabela, ['id' => $local, 'contratante_id' => $ids['contratante'],
+                    $campo => $pai, 'nome' => $tabela, 'nome_normalizado' => $tabela]);
+            }
+            $http = prepararControladorHttpCliente($banco, $ids, ['alterar']);
+            $registro = uuidPersistenciaCliente($banco);
+            $rota = '/' . $id . '/enderecos';
+            $enviar = fn (string $metodo, string $caminho, array $dados) => chamarApiRevisao($banco, $http,
+                $metodo, $caminho, $dados + ['unidadeId' => $ids['unidade']], ['Idempotency-Key' => uuidPersistenciaCliente($banco)]);
+            igual(201, $enviar('POST', $rota, ['id' => $registro, 'versao' => 1, 'paisId' => $ids['pais'],
+                'estadoId' => $estado, 'logradouro' => 'Rua', 'numero' => '12'])->status);
+            $rota .= '/' . $registro;
+            igual(200, $enviar('PATCH', $rota, ['versao' => 2, 'cidadeId' => $cidade])->status);
+            foreach ([['estadoId' => null], ['semNumero' => true], ['inventado' => 'x']] as $invalido) {
+                igual(422, $enviar('PATCH', $rota, ['versao' => 3] + $invalido)->status);
+            }
+            igual(200, $enviar('PATCH', $rota, ['versao' => 3, 'semNumero' => true, 'numero' => null])->status);
+            igual(422, $enviar('PATCH', $rota, ['versao' => 4, 'numero' => ' '])->status);
+            igual(4, count(historicoPersistenciaCliente($banco, $id)));
+        });
+    });
+
+    $suite->adicionar('Listagem apura os conflitos dos clientes da página em uma consulta', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            [, $a] = cenarioServicoCliente($banco, $ids);
+            [, $b] = cenarioServicoCliente($banco, $ids);
+            foreach ([[$a, $ids['unidade']], [$b, $ids['outra_unidade']]] as [$id, $unidade]) {
+                inserirPersistenciaCliente($banco, 'conflito_sincronizacao_cliente', ['contratante_id' => $ids['contratante'],
+                    'cliente_id' => $id, 'unidade_id' => $unidade, 'campo' => 'razaoSocial',
+                    'valor_base' => 'null', 'valor_portal' => '1', 'valor_erp' => '2', 'correlacao' => uuidPersistenciaCliente($banco)]);
+            }
+            $http = prepararControladorHttpCliente($banco, $ids);
+            $consultas = 0;
+            $banco->setAttribute(PDO::ATTR_STATEMENT_CLASS, [LeituraIntercaladaCliente::class, [
+                static function (string $sql) use (&$consultas): void {
+                    if (str_contains($sql, 'conflito_sincronizacao_cliente')) { $consultas++; }
+                },
+            ]]);
+            $lista = chamarApiRevisao($banco, $http, 'GET', '', ['unidadeId' => $ids['unidade']]);
+            igual(200, $lista->status);
+            $estados = array_column($lista->corpo['itens'], 'situacaoIntegracao', 'id');
+            igual('conflito', $estados[$a]);
+            igual('pendente', $estados[$b]);
+            verdadeiro($consultas <= 1, "Consultas de conflitos: $consultas.");
+        });
+    });
+
 };

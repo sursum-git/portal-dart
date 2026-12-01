@@ -72,6 +72,12 @@ return static function (SuiteCore $suite): void {
             $metodos = lerSecoesContratoCliente($rotas["/api/clientes/{id}/$colecao"], 4);
             verdadeiro(str_contains($metodos['post'], "schema: {\$ref: '#/components/schemas/Cliente'}"));
         }
+        foreach (['documentos', 'enderecos', 'contatos'] as $colecao) {
+            foreach (['patch' => '', 'post' => '/substituicoes'] as $metodo => $sufixo) {
+                $caminho = "/api/clientes/{id}/$colecao/{registroId}$sufixo";
+                verdadeiro(isset($rotas[$caminho]), "Contrato específico ausente: $metodo $caminho");
+            }
+        }
         $componentes = lerSecoesContratoCliente($raiz['components'] ?? '', 2);
         $esquemas = lerSecoesContratoCliente($componentes['schemas'] ?? '', 4);
         foreach ([
