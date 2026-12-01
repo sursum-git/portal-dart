@@ -154,9 +154,9 @@ final class ControladorClientes
             return RespostaCliente::erro(404, 'nao_encontrado', 'Rota não encontrada.', $correlacao);
         } catch (TokenInvalido) {
             return RespostaCliente::erro(401, 'autenticacao_necessaria', 'Token de acesso ausente ou inválido.', $correlacao);
-        } catch (ClienteNaoEncontrado) {
+        } catch (ClienteNaoEncontrado|\OutOfBoundsException) {
             return RespostaCliente::erro(404, 'cliente_nao_encontrado', 'Cliente não encontrado.', $correlacao);
-        } catch (AcessoNegado|\OutOfBoundsException) {
+        } catch (AcessoNegado) {
             return RespostaCliente::erro(403, 'acesso_negado', 'Operação não autorizada.', $correlacao);
         } catch (ConflitoVersao $erro) {
             return RespostaCliente::erro(409, 'conflito_versao', $erro->getMessage(), $correlacao);
@@ -833,7 +833,6 @@ final class ControladorClientes
             'situacaoPadraoId' => $cliente->situacao()->id(),
             'situacaoIntegracao' => $this->situacaoIntegracao($cliente, $unidade),
             'versao' => $cliente->versao(),
-            'situacaoIntegracao' => 'sincronizado',
             'unidades' => $this->unidadesSelecionadas($cliente, $unidade),
             'documentos' => array_map(fn (DocumentoCliente $item): array => $this->serializarDocumento($item), $cliente->documentos()),
             'enderecos' => array_map(fn (EnderecoCliente $item): array => $this->serializarEndereco($item), $cliente->enderecos()),

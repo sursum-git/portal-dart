@@ -10,6 +10,7 @@ use OutOfBoundsException;
 use PDO;
 use PDOException;
 use Portal\Comercial\Cliente\Dominio\Cliente;
+use Portal\Comercial\Cliente\Dominio\ClienteNaoEncontrado;
 use Portal\Comercial\Cliente\Dominio\ClienteUnidade;
 use Portal\Comercial\Cliente\Dominio\ContatoCliente;
 use Portal\Comercial\Cliente\Dominio\DocumentoCliente;
@@ -517,7 +518,7 @@ final class ServicoClientes
             try {
                 $alteracao($cliente);
             } catch (OutOfBoundsException) {
-                throw new AcessoNegado('Operação não autorizada.');
+                throw new ClienteNaoEncontrado('Operação não autorizada.');
             }
             $this->salvar($cliente);
             $this->auditoria->registrar($contexto, 'cliente', $clienteId, $versaoEsperada, $cliente->versao(),

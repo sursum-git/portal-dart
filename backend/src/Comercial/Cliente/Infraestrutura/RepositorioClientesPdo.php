@@ -147,7 +147,7 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
         $comando->execute(['contratante' => $contratanteId, 'id' => $clienteId]);
         $linha = $comando->fetch(PDO::FETCH_ASSOC);
         if ($linha === false) {
-            throw new ClienteNaoEncontrado('Cliente não encontrado.');
+            throw new ClienteNaoEncontrado('Operação não autorizada.');
         }
 
         $situacao = SituacaoCliente::criar(

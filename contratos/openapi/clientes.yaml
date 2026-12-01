@@ -390,7 +390,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/MutacaoRegistroCliente'}
+            schema: {$ref: '#/components/schemas/SubstituicaoRegistroCliente'}
       responses:
         '201':
           headers:
@@ -814,7 +814,7 @@ components:
         X-Correlacao: {$ref: '#/components/headers/Correlacao'}
       content:
         application/json:
-          schema: {$ref: '#/components/schemas/Erro'}
+          schema: {$ref: '#/components/schemas/ErroConflito'}
     erroValidacao:
       description: Dados válidos em JSON, porém incompatíveis com as regras do cadastro
       headers:
@@ -1087,7 +1087,7 @@ components:
           type: array
           items:
             type: object
-            required: [tipoId]
+            required: [tipoId, padrao]
             properties:
               tipoId: {type: string, format: uuid}
               padrao: {type: boolean, default: false}
@@ -1128,15 +1128,28 @@ components:
           type: array
           items:
             type: object
-            required: [tipoContatoId]
+            required: [tipoContatoId, principal]
             properties:
               tipoContatoId: {type: string, format: uuid}
               principal: {type: boolean}
         aplicativosComunicacaoIds:
           type: array
           items: {type: string, format: uuid}
+    SubstituicaoRegistroCliente:
+      description: O sucessor abre nova vigência. Documento herda o tipo e contato pode herdar as finalidades.
+      allOf:
+        - {$ref: '#/components/schemas/MutacaoRegistroCliente'}
+        - type: object
+          required: [inicioEm]
+          properties:
+            inicioEm: {type: string, format: date-time}
+          anyOf:
+            - required: [valor]
+            - required: [paisId, logradouro]
     MutacaoRegistroCliente:
       type: object
+      minProperties: 3
+      description: A correção recebe pelo menos um campo mutável da coleção selecionada.
       required: [versao, unidadeId]
       properties:
         versao: {type: integer, format: int64, minimum: 1}
@@ -1150,6 +1163,14 @@ components:
         nome: {type: string}
         codigo: {type: [string, 'null']}
         versao: {type: integer, minimum: 0}
+    ErroConflito:
+      allOf:
+        - {$ref: '#/components/schemas/Erro'}
+        - type: object
+          properties:
+            codigo:
+              type: string
+              enum: [conflito_versao, conflito_dados, catalogo_em_uso, conflito_idempotencia, operacao_em_andamento]
     Erro:
       type: object
       required: [codigo, mensagem, correlacao]
