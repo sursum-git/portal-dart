@@ -22,7 +22,7 @@ final class CatalogoFerramentasIa
 
     public function obter(string $codigo): FerramentaIa
     {
-        return $this->ferramentas[$codigo] ?? throw new \InvalidArgumentException('Ferramenta n�o registrada.');
+        return $this->ferramentas[$codigo] ?? throw new \InvalidArgumentException('Ferramenta não registrada.');
     }
 }
 

@@ -8,7 +8,7 @@ use Portal\Core\Sincronizacao\OperacaoOffline;
 use Portal\Core\Sincronizacao\ServicoSincronizacao;
 
 return static function (SuiteCore $suite): void {
-    $suite->adicionar('Fase 4 aplica opera��o offline uma vez e devolve delta', static function (): void {
+    $suite->adicionar('Fase 4 aplica operação offline uma vez e devolve delta', static function (): void {
         $servico = new ServicoSincronizacao();
         $contexto = new ContextoAcesso('p1', 'c1', ['u1'], [], 1);
         $inicial = $servico->definirRegistro('c1', 'configuracao_core', 'cfg1', ['valor' => 10], ['p1']);
@@ -39,7 +39,7 @@ return static function (SuiteCore $suite): void {
         igual(20, $delta->alteracoes[0]->dados['valor']);
     });
 
-    $suite->adicionar('Fase 4 informa conflito e propaga revoga��o sem vazar contratante', static function (): void {
+    $suite->adicionar('Fase 4 informa conflito e propaga revogação sem vazar contratante', static function (): void {
         $servico = new ServicoSincronizacao();
         $contexto = new ContextoAcesso('p1', 'c1', ['u1'], [], 1);
         $servico->definirRegistro('c1', 'configuracao_core', 'cfg1', ['valor' => 10], ['p1']);

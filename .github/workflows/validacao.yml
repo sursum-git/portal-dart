@@ -1,4 +1,4 @@
-name: Valida��o
+name: Validação
 
 on:
   pull_request:

@@ -42,7 +42,7 @@ final class CentralComunicacao
             || $conversa['contratante'] !== $autor->contratanteId
             || (!$this->intersecta($conversa['setores'], $setoresDoUsuario)
                 && !in_array($autor->usuarioId, $conversa['usuarios'], true))) {
-            throw new AcessoNegado('Conversa n�o autorizada.');
+            throw new AcessoNegado('Conversa não autorizada.');
         }
         if (trim($texto) === '') {
             throw new \InvalidArgumentException('Mensagem vazia.');
@@ -62,7 +62,7 @@ final class CentralComunicacao
         \DateTimeImmutable $vigenciaFinal,
     ): Comunicado {
         if (isset($this->comunicados[$id]) || $vigenciaFinal < $vigenciaInicial || $setores === []) {
-            throw new \InvalidArgumentException('Comunicado inv�lido.');
+            throw new \InvalidArgumentException('Comunicado inválido.');
         }
         return $this->comunicados[$id] = new Comunicado(
             $id,
@@ -96,7 +96,7 @@ final class CentralComunicacao
         $comunicado = $this->comunicados[$comunicadoId] ?? throw new \InvalidArgumentException('Comunicado inexistente.');
         if ($comunicado->contratanteId !== $contexto->contratanteId
             || !$this->intersecta($comunicado->setores, $setoresDoUsuario)) {
-            throw new AcessoNegado('Comunicado n�o autorizado.');
+            throw new AcessoNegado('Comunicado não autorizado.');
         }
         $this->leituras[$this->chaveLeitura($contexto->contratanteId, $comunicadoId, $contexto->usuarioId)] = true;
     }

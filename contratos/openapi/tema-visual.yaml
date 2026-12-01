@@ -6,7 +6,7 @@ paths:
   /api/temas-visuais/{codigo}:
     get:
       operationId: consultarTemaVisualPublicado
-      summary: Consulta a vers�o publicada de um tema visual
+      summary: Consulta a versão publicada de um tema visual
       parameters:
         - in: path
           name: codigo
@@ -22,7 +22,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/TemaVisualPublicado'
         '404':
-          description: Tema n�o encontrado
+          description: Tema não encontrado
 components:
   schemas:
     TemaVisualPublicado:

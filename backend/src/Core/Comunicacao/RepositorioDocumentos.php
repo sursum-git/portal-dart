@@ -23,7 +23,7 @@ final class RepositorioDocumentos
         array $usuarios,
     ): Documento {
         if (isset($this->documentos[$id]) || ($setores === [] && $usuarios === [])) {
-            throw new \InvalidArgumentException('Documento duplicado ou sem p�blico.');
+            throw new \InvalidArgumentException('Documento duplicado ou sem público.');
         }
         return $this->documentos[$id] = new Documento(
             $id,
@@ -44,7 +44,7 @@ final class RepositorioDocumentos
             || $documento->contratanteId !== $contexto->contratanteId
             || (array_intersect($documento->setores, $setoresDoUsuario) === []
                 && !in_array($contexto->usuarioId, $documento->usuarios, true))) {
-            throw new AcessoNegado('Documento n�o autorizado.');
+            throw new AcessoNegado('Documento não autorizado.');
         }
         return $documento;
     }

@@ -38,7 +38,7 @@ final class MotorParametros
         });
 
         if ($candidatas === []) {
-            throw new \RuntimeException('Nenhuma regra aplic�vel.');
+            throw new \RuntimeException('Nenhuma regra aplicável.');
         }
 
         if (isset($candidatas[1])

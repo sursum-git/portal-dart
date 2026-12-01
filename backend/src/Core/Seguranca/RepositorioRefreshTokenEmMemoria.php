@@ -35,7 +35,7 @@ final class RepositorioRefreshTokenEmMemoria
         $registro = $this->tokens[$chave] ?? null;
 
         if ($registro === null || $registro['consumido'] || $registro['expira'] <= ($this->agora)()) {
-            throw new TokenInvalido('Token de renova��o inv�lido.');
+            throw new TokenInvalido('Token de renovação inválido.');
         }
 
         $this->tokens[$chave]['consumido'] = true;

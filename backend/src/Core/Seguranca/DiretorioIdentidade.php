@@ -27,7 +27,7 @@ final class DiretorioIdentidade
         $this->exigirNovo($this->unidades, $id);
 
         if ($superiorId !== null && (($this->unidades[$superiorId]['contratante'] ?? null) !== $contratanteId)) {
-            throw new \InvalidArgumentException('Unidade superior n�o pertence ao contratante.');
+            throw new \InvalidArgumentException('Unidade superior não pertence ao contratante.');
         }
 
         $this->unidades[$id] = ['contratante' => $contratanteId, 'nome' => $nome, 'superior' => $superiorId];
@@ -134,7 +134,7 @@ final class DiretorioIdentidade
     private function exigirMesmoContratante(string $primeiro, string $segundo): void
     {
         if ($primeiro !== $segundo) {
-            throw new \InvalidArgumentException('V�nculo entre contratantes n�o permitido.');
+            throw new \InvalidArgumentException('Vínculo entre contratantes não permitido.');
         }
     }
 
@@ -142,7 +142,7 @@ final class DiretorioIdentidade
     private function &usuario(string $id): array
     {
         if (!isset($this->usuarios[$id])) {
-            throw new \InvalidArgumentException('Usu�rio inexistente.');
+            throw new \InvalidArgumentException('Usuário inexistente.');
         }
 
         return $this->usuarios[$id];

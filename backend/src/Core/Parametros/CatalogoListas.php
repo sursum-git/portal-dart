@@ -15,7 +15,7 @@ final class CatalogoListas
         $normalizadas = [];
         foreach ($opcoes as $opcao) {
             if (!array_key_exists('valor', $opcao) || !isset($opcao['rotulo'])) {
-                throw new \InvalidArgumentException('Op��o de lista inv�lida.');
+                throw new \InvalidArgumentException('Opção de lista inválida.');
             }
             $normalizadas[] = [
                 'valor' => $opcao['valor'],

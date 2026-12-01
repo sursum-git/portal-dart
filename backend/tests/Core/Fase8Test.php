@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Portal\Core\Diagnostico\ControladorCapacidadesCore;
 
 return static function (SuiteCore $suite): void {
-    $suite->adicionar('Integra��o exp�e as Fases 0 a 7 para valida��o conjunta', static function (): void {
+    $suite->adicionar('Integração expõe as Fases 0 a 7 para validação conjunta', static function (): void {
         $resposta = (new ControladorCapacidadesCore())->consultar('corr-core');
         igual('corr-core', $resposta['correlacao']);
         igual(range(0, 7), array_column($resposta['fases'], 'numero'));

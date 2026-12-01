@@ -34,7 +34,7 @@ final class ValidadorTemaVisual
 
         foreach (self::TOKENS_OBRIGATORIOS as $token) {
             if (!array_key_exists($token, $tokens)) {
-                throw new InvalidArgumentException(sprintf('Token visual obrigat�rio ausente: %s.', $token));
+                throw new InvalidArgumentException(sprintf('Token visual obrigatório ausente: %s.', $token));
             }
         }
 
@@ -49,11 +49,11 @@ final class ValidadorTemaVisual
         $this->validarNumero('elevacaoCartao', $tokens['elevacaoCartao'], 0, 24);
 
         if ($tokens['raioMedio'] < $tokens['raioPequeno']) {
-            throw new InvalidArgumentException('raioMedio n�o pode ser menor que raioPequeno.');
+            throw new InvalidArgumentException('raioMedio não pode ser menor que raioPequeno.');
         }
 
         if ($tokens['espacamentoMedio'] < $tokens['espacamentoPequeno']) {
-            throw new InvalidArgumentException('espacamentoMedio n�o pode ser menor que espacamentoPequeno.');
+            throw new InvalidArgumentException('espacamentoMedio não pode ser menor que espacamentoPequeno.');
         }
 
         if (isset($tokens['versao']) && (!is_int($tokens['versao']) || $tokens['versao'] < 1)) {
@@ -77,7 +77,7 @@ final class ValidadorTemaVisual
     private function validarNumero(string $token, mixed $valor, float $minimo, float $maximo): void
     {
         if (!is_int($valor) && !is_float($valor)) {
-            throw new InvalidArgumentException(sprintf('%s deve ser num�rico.', $token));
+            throw new InvalidArgumentException(sprintf('%s deve ser numérico.', $token));
         }
 
         if ($valor < $minimo || $valor > $maximo) {

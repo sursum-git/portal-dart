@@ -29,7 +29,7 @@ final class ServicoSemaforo
         $existente = $this->bloqueios[$chave] ?? null;
 
         if ($existente !== null && $existente->expiraEm > $agora && $existente->usuarioId !== $usuarioId) {
-            throw new SemaforoIndisponivel('Registro em edi��o por outro usu�rio.');
+            throw new SemaforoIndisponivel('Registro em edição por outro usuário.');
         }
 
         $token = bin2hex(random_bytes(24));
@@ -49,12 +49,12 @@ final class ServicoSemaforo
 
     public function renovar(string $token, int $duracaoSegundos): BloqueioSemaforo
     {
-        $chave = $this->chavePorToken[$token] ?? throw new SemaforoIndisponivel('Sem�foro inv�lido.');
-        $existente = $this->bloqueios[$chave] ?? throw new SemaforoIndisponivel('Sem�foro inexistente.');
+        $chave = $this->chavePorToken[$token] ?? throw new SemaforoIndisponivel('Semáforo inválido.');
+        $existente = $this->bloqueios[$chave] ?? throw new SemaforoIndisponivel('Semáforo inexistente.');
         $agora = ($this->agora)();
 
         if ($existente->token !== $token || $existente->expiraEm <= $agora) {
-            throw new SemaforoIndisponivel('Sem�foro expirado.');
+            throw new SemaforoIndisponivel('Semáforo expirado.');
         }
 
         return $this->bloqueios[$chave] = new BloqueioSemaforo(

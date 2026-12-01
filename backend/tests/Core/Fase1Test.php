@@ -12,7 +12,7 @@ use Portal\Core\Seguranca\ServicoTokenJwt;
 use Portal\Core\Seguranca\TokenInvalido;
 
 return static function (SuiteCore $suite): void {
-    $suite->adicionar('Fase 1 isola organiza��o e autoriza��o por unidade', static function (): void {
+    $suite->adicionar('Fase 1 isola organização e autorização por unidade', static function (): void {
         $diretorio = new DiretorioIdentidade();
         $diretorio->criarContratante('c1', 'Contratante 1');
         $diretorio->criarContratante('c2', 'Contratante 2');
@@ -20,7 +20,7 @@ return static function (SuiteCore $suite): void {
         $diretorio->criarUnidade('u2', 'c1', 'Filial', 'u1');
         $diretorio->criarUnidade('x1', 'c2', 'Outra matriz', null);
 
-        lanca(InvalidArgumentException::class, static fn () => $diretorio->criarUnidade('x2', 'c2', 'Inv�lida', 'u1'));
+        lanca(InvalidArgumentException::class, static fn () => $diretorio->criarUnidade('x2', 'c2', 'Inválida', 'u1'));
 
         $diretorio->criarGrupo('g1', 'c1', 'Vendedores');
         $diretorio->adicionarPermissao('g1', new Permissao('clientes', 'consultar', 'u2'));
@@ -35,7 +35,7 @@ return static function (SuiteCore $suite): void {
         lanca(AcessoNegado::class, static fn () => $autorizador->exigir($contexto, 'clientes', 'alterar', 'c1', 'u2'));
     });
 
-    $suite->adicionar('Fase 1 valida JWT, expira��o, rota��o de refresh e revoga��o imediata', static function (): void {
+    $suite->adicionar('Fase 1 valida JWT, expiração, rotação de refresh e revogação imediata', static function (): void {
         $agora = 1_800_000_000;
         $diretorio = new DiretorioIdentidade();
         $diretorio->criarContratante('c1', 'Contratante 1');
@@ -82,7 +82,7 @@ return static function (SuiteCore $suite): void {
         lanca(TokenInvalido::class, static fn () => $tokensComExpiracao->validar($tokenCurto));
     });
 
-    $suite->adicionar('Fase 1 banco refor�a v�nculos dentro do mesmo contratante', static function (): void {
+    $suite->adicionar('Fase 1 banco reforça vínculos dentro do mesmo contratante', static function (): void {
         $sql = (string) file_get_contents(__DIR__ . '/../../migrations/002_criar_seguranca.sql');
         verdadeiro(str_contains(
             $sql,
@@ -101,7 +101,7 @@ return static function (SuiteCore $suite): void {
             $conteudo = (string) file_get_contents($migracao);
             verdadeiro(
                 !str_contains($conteudo, 'REFERENCES usuario(id)'),
-                basename($migracao) . ' possui v�nculo de usu�rio sem contratante',
+                basename($migracao) . ' possui vínculo de usuário sem contratante',
             );
         }
     });

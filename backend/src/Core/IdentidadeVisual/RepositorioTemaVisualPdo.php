@@ -74,7 +74,7 @@ final readonly class RepositorioTemaVisualPdo implements RepositorioTemaVisual
         try {
             $tokens = json_decode((string) $linha['tokens'], true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $erro) {
-            throw new \RuntimeException('Tokens persistidos em formato inv�lido.', previous: $erro);
+            throw new \RuntimeException('Tokens persistidos em formato inválido.', previous: $erro);
         }
 
         return new VersaoTemaVisual(

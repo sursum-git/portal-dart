@@ -19,5 +19,5 @@ sort($arquivos);
 
 foreach ($arquivos as $arquivo) {
     $pdo->exec((string) file_get_contents($arquivo));
-    fwrite(STDOUT, sprintf("Migra��o aplicada: %s\n", basename($arquivo)));
+    fwrite(STDOUT, sprintf("Migração aplicada: %s\n", basename($arquivo)));
 }

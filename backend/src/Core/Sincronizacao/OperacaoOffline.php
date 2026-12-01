@@ -18,7 +18,7 @@ final readonly class OperacaoOffline
         public array $dados,
     ) {
         if (!in_array($tipo, ['criar', 'alterar', 'excluir'], true)) {
-            throw new \InvalidArgumentException('Tipo de opera��o offline inv�lido.');
+            throw new \InvalidArgumentException('Tipo de operação offline inválido.');
         }
     }
 }

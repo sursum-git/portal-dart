@@ -31,7 +31,7 @@ if ($codigoTema === null || $arquivoTokens === null) {
 $conteudo = file_get_contents($arquivoTokens);
 
 if ($conteudo === false) {
-    throw new RuntimeException(sprintf('Arquivo de tokens n�o encontrado: %s.', $arquivoTokens));
+    throw new RuntimeException(sprintf('Arquivo de tokens não encontrado: %s.', $arquivoTokens));
 }
 
 $tokens = json_decode($conteudo, true, 512, JSON_THROW_ON_ERROR);

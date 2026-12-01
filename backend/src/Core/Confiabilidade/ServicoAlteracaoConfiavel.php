@@ -26,7 +26,7 @@ final class ServicoAlteracaoConfiavel
         $chave = $this->chave($contratanteId, $tipo, $id);
 
         if (isset($this->registros[$chave])) {
-            throw new \InvalidArgumentException('Registro j� existe.');
+            throw new \InvalidArgumentException('Registro já existe.');
         }
 
         return $this->registros[$chave] = new RegistroVersionado($contratanteId, $tipo, $id, 1, $dados);
@@ -55,7 +55,7 @@ final class ServicoAlteracaoConfiavel
         $atual = $this->obter($contexto->contratanteId, $tipo, $id);
 
         if ($atual->versao !== $versaoEsperada) {
-            throw new ConflitoVersao(sprintf('Vers�o atual %d; recebida %d.', $atual->versao, $versaoEsperada));
+            throw new ConflitoVersao(sprintf('Versão atual %d; recebida %d.', $atual->versao, $versaoEsperada));
         }
 
         $novosDados = $transformar($atual->dados);

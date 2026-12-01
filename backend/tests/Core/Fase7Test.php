@@ -20,7 +20,7 @@ return static function (SuiteCore $suite): void {
             'consultar',
             true,
             static fn (array $argumentos): array => [
-                'conteudo' => 'Situa��o: ' . $argumentos['codigo'],
+                'conteudo' => 'Situação: ' . $argumentos['codigo'],
                 'fontes' => [['tipo' => 'servico', 'referencia' => 'core.situacao']],
             ],
         ));
@@ -38,7 +38,7 @@ return static function (SuiteCore $suite): void {
             'u1',
             'corr-ia-1',
         );
-        igual('Situa��o: ok', $resposta->conteudo);
+        igual('Situação: ok', $resposta->conteudo);
         igual('core.situacao', $resposta->fontes[0]['referencia']);
         igual('sucesso', $assistente->auditoria()[0]['situacao']);
         igual(1, count($assistente->historico($contexto, 'chat1')));
@@ -67,20 +67,20 @@ return static function (SuiteCore $suite): void {
         igual(['negado', 'rejeitado'], array_column($assistente->auditoria(), 'situacao'));
     });
 
-    $suite->adicionar('Fase 7 mapa do chat transforma solicita��o conhecida em ferramenta controlada', static function (): void {
+    $suite->adicionar('Fase 7 mapa do chat transforma solicitação conhecida em ferramenta controlada', static function (): void {
         $mapa = new MapaIntencoesIa();
         $mapa->registrar(
             'situacao_core',
-            '/^qual (?:�|e) a situa��o do core ([a-z0-9_-]+)$/iu',
+            '/^qual (?:é|e) a situação do core ([a-z0-9_-]+)$/iu',
             'core.situacao',
             static fn (array $capturas): array => ['codigo' => $capturas[1]],
         );
 
-        $intencao = $mapa->interpretar('Qual � a situa��o do core ok');
+        $intencao = $mapa->interpretar('Qual é a situação do core ok');
         igual('situacao_core', $intencao->codigo);
         igual('core.situacao', $intencao->ferramenta);
         igual(['codigo' => 'ok'], $intencao->argumentos);
-        igual(null, $mapa->interpretar('apague todos os usu�rios'));
+        igual(null, $mapa->interpretar('apague todos os usuários'));
     });
 };
 

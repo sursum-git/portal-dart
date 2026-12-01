@@ -15,7 +15,7 @@ if ($fase === false || $fase === null || $fase < 1 || $fase > 7) {
 $arquivo = __DIR__ . sprintf('/../tests/Core/Fase%dTest.php', $fase);
 
 if (!is_file($arquivo)) {
-    fwrite(STDERR, "N�o foi encontrado o conjunto de testes da fase {$fase}.\n");
+    fwrite(STDERR, "Não foi encontrado o conjunto de testes da fase {$fase}.\n");
     exit(2);
 }
 
@@ -23,5 +23,5 @@ $suite = new SuiteCore();
 $registrar = require $arquivo;
 $registrar($suite);
 
-fwrite(STDOUT, "Valida��o t�cnica da fase {$fase}\n");
+fwrite(STDOUT, "Validação técnica da fase {$fase}\n");
 exit($suite->executar(true));

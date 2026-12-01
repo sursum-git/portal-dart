@@ -36,7 +36,7 @@ final readonly class ServicoPublicacaoTemaVisual
         $origem = $this->repositorio->buscar($codigoTema, $numeroOrigem);
 
         if ($origem === null) {
-            throw new RuntimeException('Vers�o de tema visual n�o encontrada para revers�o.');
+            throw new RuntimeException('Versão de tema visual não encontrada para reversão.');
         }
 
         $versao = new VersaoTemaVisual(
@@ -58,7 +58,7 @@ final readonly class ServicoPublicacaoTemaVisual
     private function validarCodigo(string $codigoTema): void
     {
         if (preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $codigoTema) !== 1) {
-            throw new InvalidArgumentException('C�digo de tema visual inv�lido.');
+            throw new InvalidArgumentException('Código de tema visual inválido.');
         }
     }
 }

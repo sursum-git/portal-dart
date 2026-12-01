@@ -22,7 +22,7 @@ final class ServicoAprovacoes
     ): SolicitacaoAprovacao {
         $chave = $this->chave($contratanteId, $id);
         if (isset($this->solicitacoes[$chave]) || $aprovadores === []) {
-            throw new \InvalidArgumentException('Solicita��o duplicada ou sem aprovador.');
+            throw new \InvalidArgumentException('Solicitação duplicada ou sem aprovador.');
         }
         return $this->solicitacoes[$chave] = new SolicitacaoAprovacao(
             $id,
@@ -43,12 +43,12 @@ final class ServicoAprovacoes
         string $observacao,
     ): SolicitacaoAprovacao {
         $solicitacao = $this->solicitacoes[$this->chave($contratanteId, $id)]
-            ?? throw new \InvalidArgumentException('Solicita��o inexistente.');
+            ?? throw new \InvalidArgumentException('Solicitação inexistente.');
         if ($solicitacao->contratanteId !== $contratanteId || !in_array($aprovadorId, $solicitacao->aprovadores, true)) {
-            throw new AcessoNegado('Aprova��o n�o autorizada.');
+            throw new AcessoNegado('Aprovação não autorizada.');
         }
         if ($solicitacao->versao !== $versao || $solicitacao->situacao !== 'pendente') {
-            throw new \InvalidArgumentException('Vers�o divergente ou solicita��o j� decidida.');
+            throw new \InvalidArgumentException('Versão divergente ou solicitação já decidida.');
         }
         $solicitacao->situacao = $aprovada ? 'aprovada' : 'rejeitada';
         $solicitacao->decididoPor = $aprovadorId;

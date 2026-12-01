@@ -33,7 +33,7 @@ final class AssistenteConsulta
     ): RespostaAssistente {
         if ($this->contemInstrucaoLivre($argumentos)) {
             $this->auditar($contexto, $codigoFerramenta, $correlacao, 'rejeitado');
-            throw new \InvalidArgumentException('SQL, c�digo e comandos livres n�o s�o permitidos.');
+            throw new \InvalidArgumentException('SQL, código e comandos livres não são permitidos.');
         }
 
         $ferramenta = $this->catalogo->obter($codigoFerramenta);
@@ -54,13 +54,13 @@ final class AssistenteConsulta
         $resultado = $ferramenta->executar($argumentos);
         if (!is_string($resultado['conteudo'] ?? null) || !is_array($resultado['fontes'] ?? null)) {
             $this->auditar($contexto, $codigoFerramenta, $correlacao, 'falhou');
-            throw new \UnexpectedValueException('Ferramenta retornou resposta sem conte�do ou fontes.');
+            throw new \UnexpectedValueException('Ferramenta retornou resposta sem conteúdo ou fontes.');
         }
 
         $fontes = [];
         foreach ($resultado['fontes'] as $fonte) {
             if (!is_array($fonte) || !is_string($fonte['tipo'] ?? null) || !is_string($fonte['referencia'] ?? null)) {
-                throw new \UnexpectedValueException('Fonte de resposta inv�lida.');
+                throw new \UnexpectedValueException('Fonte de resposta inválida.');
             }
             $fontes[] = ['tipo' => $fonte['tipo'], 'referencia' => $fonte['referencia']];
         }

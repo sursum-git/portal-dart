@@ -9,7 +9,7 @@ use Portal\Core\Confiabilidade\ServicoSemaforo;
 use Portal\Core\Seguranca\ContextoAcesso;
 
 return static function (SuiteCore $suite): void {
-    $suite->adicionar('Fase 2 audita antes/depois e rejeita vers�o obsoleta', static function (): void {
+    $suite->adicionar('Fase 2 audita antes/depois e rejeita versão obsoleta', static function (): void {
         $contexto = new ContextoAcesso('p1', 'c1', ['u1'], [], 1);
         $servico = new ServicoAlteracaoConfiavel(static fn (): string => '2026-11-29T12:00:00+00:00');
         $inicial = $servico->criar('c1', 'configuracao_core', 'cfg1', ['limite' => 10]);
@@ -44,7 +44,7 @@ return static function (SuiteCore $suite): void {
         ));
     });
 
-    $suite->adicionar('Fase 2 reverte estado quando altera��o falha', static function (): void {
+    $suite->adicionar('Fase 2 reverte estado quando alteração falha', static function (): void {
         $contexto = new ContextoAcesso('p1', 'c1', ['u1'], [], 1);
         $servico = new ServicoAlteracaoConfiavel(static fn (): string => '2026-11-29T12:00:00+00:00');
         $servico->criar('c1', 'configuracao_core', 'cfg1', ['limite' => 10]);
@@ -65,7 +65,7 @@ return static function (SuiteCore $suite): void {
         igual([], $servico->auditoria('c1', 'configuracao_core', 'cfg1'));
     });
 
-    $suite->adicionar('Fase 2 sem�foro expira, renova e protege outro usu�rio', static function (): void {
+    $suite->adicionar('Fase 2 semáforo expira, renova e protege outro usuário', static function (): void {
         $agora = 1000;
         $semaforo = new ServicoSemaforo(static function () use (&$agora): int {
             return $agora;

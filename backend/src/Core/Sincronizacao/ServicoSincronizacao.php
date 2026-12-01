@@ -50,7 +50,7 @@ final class ServicoSincronizacao
     public function receber(ContextoAcesso $contexto, OperacaoOffline $operacao): ResultadoOperacaoOffline
     {
         if ($contexto->contratanteId !== $operacao->contratanteId || $contexto->usuarioId !== $operacao->usuarioId) {
-            throw new AcessoNegado('Opera��o offline fora do contexto autorizado.');
+            throw new AcessoNegado('Operação offline fora do contexto autorizado.');
         }
 
         $chaveOperacao = $contexto->contratanteId . '|' . $contexto->usuarioId . '|' . $operacao->id;
@@ -59,7 +59,7 @@ final class ServicoSincronizacao
 
         if ($anterior !== null) {
             if (!hash_equals($anterior['hash'], $hash)) {
-                throw new \InvalidArgumentException('Opera��o offline repetida com conte�do diferente.');
+                throw new \InvalidArgumentException('Operação offline repetida com conteúdo diferente.');
             }
             return $anterior['resultado'];
         }
@@ -69,7 +69,7 @@ final class ServicoSincronizacao
 
         if ($operacao->tipo !== 'criar') {
             if ($atual === null || !in_array($contexto->usuarioId, $atual->usuariosPermitidos, true)) {
-                throw new AcessoNegado('Registro n�o autorizado.');
+                throw new AcessoNegado('Registro não autorizado.');
             }
 
             if ($atual->versao !== $operacao->versaoBase) {

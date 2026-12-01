@@ -14,7 +14,7 @@ final class Autorizador
         string $unidadeId,
     ): void {
         if ($contexto->contratanteId !== $contratanteId || !in_array($unidadeId, $contexto->unidades, true)) {
-            throw new AcessoNegado('Opera��o n�o autorizada.');
+            throw new AcessoNegado('Operação não autorizada.');
         }
 
         foreach ($contexto->permissoes as $permissao) {
@@ -23,7 +23,7 @@ final class Autorizador
             }
         }
 
-        throw new AcessoNegado('Opera��o n�o autorizada.');
+        throw new AcessoNegado('Operação não autorizada.');
     }
 }
 

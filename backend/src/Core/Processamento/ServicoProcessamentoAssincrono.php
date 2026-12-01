@@ -44,7 +44,7 @@ final class ServicoProcessamentoAssincrono
         if ($existenteId !== null) {
             $existente = $this->processamentos[$existenteId];
             if (!hash_equals($existente->hashEntrada, $hashEntrada)) {
-                throw new \InvalidArgumentException('Chave de idempot�ncia reutilizada com conte�do diferente.');
+                throw new \InvalidArgumentException('Chave de idempotência reutilizada com conteúdo diferente.');
             }
             return $existente;
         }
@@ -99,7 +99,7 @@ final class ServicoProcessamentoAssincrono
         $processamento = $this->processamentos[$id] ?? throw new \InvalidArgumentException('Processamento inexistente.');
 
         if ($processamento->contratanteId !== $contexto->contratanteId) {
-            throw new AcessoNegado('Processamento n�o autorizado.');
+            throw new AcessoNegado('Processamento não autorizado.');
         }
 
         return $processamento;

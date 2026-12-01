@@ -13,11 +13,11 @@ final class MapaIntencoesIa
     public function registrar(string $codigo, string $padrao, string $ferramenta, callable $extrator): void
     {
         if ($codigo === '' || $ferramenta === '' || @preg_match($padrao, '') === false) {
-            throw new \InvalidArgumentException('Defini��o de inten��o inv�lida.');
+            throw new \InvalidArgumentException('Definição de intenção inválida.');
         }
         foreach ($this->intencoes as $intencao) {
             if ($intencao['codigo'] === $codigo) {
-                throw new \InvalidArgumentException('Inten��o duplicada.');
+                throw new \InvalidArgumentException('Intenção duplicada.');
             }
         }
         $this->intencoes[] = [

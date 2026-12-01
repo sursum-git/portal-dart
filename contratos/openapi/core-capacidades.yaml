@@ -6,10 +6,10 @@ paths:
   /api/core/capacidades:
     get:
       operationId: consultarCapacidadesCore
-      summary: Informa a prontid�o t�cnica das Fases 0 a 7
+      summary: Informa a prontidão técnica das Fases 0 a 7
       responses:
         '200':
-          description: Capacidades dispon�veis para a valida��o conjunta
+          description: Capacidades disponíveis para a validação conjunta
           headers:
             X-Correlacao:
               schema:

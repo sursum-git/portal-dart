@@ -47,7 +47,7 @@ function igual(mixed $esperado, mixed $atual, string $mensagem = ''): void
     }
 }
 
-function verdadeiro(bool $condicao, string $mensagem = 'Condi��o deveria ser verdadeira'): void
+function verdadeiro(bool $condicao, string $mensagem = 'Condição deveria ser verdadeira'): void
 {
     if (!$condicao) {
         throw new RuntimeException($mensagem);
@@ -72,6 +72,6 @@ function lanca(string $classe, Closure $acao): Throwable
         ));
     }
 
-    throw new RuntimeException("Era esperada exce��o {$classe}");
+    throw new RuntimeException("Era esperada exceção {$classe}");
 }
 

@@ -18,7 +18,7 @@ final readonly class RegraParametro
         public ?\DateTimeImmutable $vigenciaFinal,
     ) {
         if ($vigenciaFinal !== null && $vigenciaFinal < $vigenciaInicial) {
-            throw new \InvalidArgumentException('Vig�ncia final anterior � inicial.');
+            throw new \InvalidArgumentException('Vigência final anterior à inicial.');
         }
     }
 

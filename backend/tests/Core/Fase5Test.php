@@ -9,7 +9,7 @@ use Portal\Core\Parametros\RegraParametro;
 use Portal\Core\Parametros\ServicoInterfaceDeclarativa;
 
 return static function (SuiteCore $suite): void {
-    $suite->adicionar('Fase 5 resolve prioridade, vig�ncia, todos e depend�ncias', static function (): void {
+    $suite->adicionar('Fase 5 resolve prioridade, vigência, todos e dependências', static function (): void {
         $motor = new MotorParametros();
         $motor->adicionar(new RegraParametro(
             'r1', 'c1', 'percentual_exemplo', ['pais' => '*'], 10, 5.0,
@@ -37,9 +37,9 @@ return static function (SuiteCore $suite): void {
 
         $listas = new CatalogoListas();
         $listas->definir('c1', 'estado', [
-            ['valor' => 'CE', 'rotulo' => 'Cear�', 'dependencias' => ['pais' => 'BR']],
-            ['valor' => 'SP', 'rotulo' => 'S�o Paulo', 'dependencias' => ['pais' => 'BR']],
-            ['valor' => 'FL', 'rotulo' => 'Fl�rida', 'dependencias' => ['pais' => 'US']],
+            ['valor' => 'CE', 'rotulo' => 'Ceará', 'dependencias' => ['pais' => 'BR']],
+            ['valor' => 'SP', 'rotulo' => 'São Paulo', 'dependencias' => ['pais' => 'BR']],
+            ['valor' => 'FL', 'rotulo' => 'Flórida', 'dependencias' => ['pais' => 'US']],
         ]);
         igual(['CE', 'SP'], array_column($listas->opcoes('c1', 'estado', ['pais' => 'BR']), 'valor'));
     });
@@ -58,17 +58,17 @@ return static function (SuiteCore $suite): void {
         ));
     });
 
-    $suite->adicionar('Fase 5 publica e reverte interface declarativa sem c�digo remoto', static function (): void {
+    $suite->adicionar('Fase 5 publica e reverte interface declarativa sem código remoto', static function (): void {
         $servico = new ServicoInterfaceDeclarativa();
         $v1 = $servico->publicar('c1', 'formulario_core', [
-            'titulo' => 'Configura��o',
+            'titulo' => 'Configuração',
             'componentes' => [
                 ['tipo' => 'texto', 'campo' => 'nome', 'rotulo' => 'Nome'],
                 ['tipo' => 'selecao', 'campo' => 'situacao', 'lista' => 'situacoes'],
             ],
         ]);
         $v2 = $servico->publicar('c1', 'formulario_core', [
-            'titulo' => 'Configura��o atualizada',
+            'titulo' => 'Configuração atualizada',
             'componentes' => [['tipo' => 'numero', 'campo' => 'limite', 'rotulo' => 'Limite']],
         ]);
         igual(1, $v1->numero);
@@ -76,10 +76,10 @@ return static function (SuiteCore $suite): void {
 
         $v3 = $servico->reverter('c1', 'formulario_core', 1);
         igual(3, $v3->numero);
-        igual('Configura��o', $v3->configuracao['titulo']);
+        igual('Configuração', $v3->configuracao['titulo']);
 
         lanca(InvalidArgumentException::class, static fn () => $servico->publicar('c1', 'inseguro', [
-            'titulo' => 'N�o permitido',
+            'titulo' => 'Não permitido',
             'componentes' => [['tipo' => 'script', 'codigo' => 'alert(1)']],
         ]));
     });

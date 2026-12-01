@@ -12,7 +12,7 @@ final readonly class Permissao
         public ?string $unidadeId,
     ) {
         if ($recurso === '' || $operacao === '') {
-            throw new \InvalidArgumentException('Recurso e opera��o s�o obrigat�rios.');
+            throw new \InvalidArgumentException('Recurso e operação são obrigatórios.');
         }
     }
 

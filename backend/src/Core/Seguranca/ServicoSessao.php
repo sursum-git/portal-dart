@@ -26,7 +26,7 @@ final class ServicoSessao
         $contexto = ($this->resolverContexto)($usuarioId);
 
         if (!$contexto instanceof ContextoAcesso || $contexto->contratanteId !== $contratanteId) {
-            throw new TokenInvalido('Identidade inv�lida.');
+            throw new TokenInvalido('Identidade inválida.');
         }
 
         return new CredenciaisSessao(
@@ -48,7 +48,7 @@ final class ServicoSessao
         $contexto = ($this->resolverContexto)($identidade->usuarioId);
 
         if (!$contexto instanceof ContextoAcesso || $contexto->contratanteId !== $identidade->contratanteId) {
-            throw new TokenInvalido('Identidade n�o pertence ao contratante.');
+            throw new TokenInvalido('Identidade não pertence ao contratante.');
         }
 
         return $contexto;

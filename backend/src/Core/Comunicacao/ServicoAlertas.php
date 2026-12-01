@@ -24,7 +24,7 @@ final class ServicoAlertas
     {
         foreach ($canais as $codigo) {
             if (!isset($this->canais[$codigo])) {
-                throw new \InvalidArgumentException("Canal {$codigo} n�o registrado.");
+                throw new \InvalidArgumentException("Canal {$codigo} não registrado.");
             }
         }
         $this->politicas[$contratanteId . '|' . $criticidade] = array_values(array_unique($canais));

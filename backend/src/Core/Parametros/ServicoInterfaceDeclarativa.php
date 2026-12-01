@@ -25,7 +25,7 @@ final class ServicoInterfaceDeclarativa
     public function reverter(string $contratanteId, string $codigo, int $numero): VersaoInterfaceDeclarativa
     {
         $chave = $contratanteId . '|' . $codigo;
-        $origem = $this->versoes[$chave][$numero - 1] ?? throw new \InvalidArgumentException('Vers�o inexistente.');
+        $origem = $this->versoes[$chave][$numero - 1] ?? throw new \InvalidArgumentException('Versão inexistente.');
         $nova = new VersaoInterfaceDeclarativa(
             $contratanteId,
             $codigo,
@@ -41,14 +41,14 @@ final class ServicoInterfaceDeclarativa
     private function validar(array $configuracao): void
     {
         if (!is_string($configuracao['titulo'] ?? null) || !is_array($configuracao['componentes'] ?? null)) {
-            throw new \InvalidArgumentException('Interface deve conter t�tulo e componentes.');
+            throw new \InvalidArgumentException('Interface deve conter título e componentes.');
         }
 
         foreach ($configuracao['componentes'] as $componente) {
             if (!is_array($componente)
                 || !is_string($componente['tipo'] ?? null)
                 || !in_array($componente['tipo'], $this->componentesPermitidos, true)) {
-                throw new \InvalidArgumentException('Componente n�o permitido.');
+                throw new \InvalidArgumentException('Componente não permitido.');
             }
             $this->rejeitarCodigo($componente);
         }
@@ -60,7 +60,7 @@ final class ServicoInterfaceDeclarativa
         foreach ($valor as $chave => $conteudo) {
             $nome = strtolower((string) $chave);
             if (in_array($nome, ['codigo', 'script', 'javascript', 'html'], true) || str_starts_with($nome, 'on')) {
-                throw new \InvalidArgumentException('C�digo remoto n�o � permitido.');
+                throw new \InvalidArgumentException('Código remoto não é permitido.');
             }
             if (is_array($conteudo)) {
                 $this->rejeitarCodigo($conteudo);

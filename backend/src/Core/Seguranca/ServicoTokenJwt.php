@@ -47,14 +47,14 @@ final class ServicoTokenJwt
         $esperada = $this->base64Url(hash_hmac('sha256', $conteudo, $this->segredo, true));
 
         if (!hash_equals($esperada, $assinatura)) {
-            throw new TokenInvalido('Assinatura inv�lida.');
+            throw new TokenInvalido('Assinatura inválida.');
         }
 
         try {
             $cabecalho = json_decode($this->decodificar($cabecalhoCodificado), true, 8, JSON_THROW_ON_ERROR);
             $carga = json_decode($this->decodificar($cargaCodificada), true, 16, JSON_THROW_ON_ERROR);
         } catch (\Throwable $erro) {
-            throw new TokenInvalido('Conte�do inv�lido.', previous: $erro);
+            throw new TokenInvalido('Conteúdo inválido.', previous: $erro);
         }
 
         if (($cabecalho['alg'] ?? null) !== 'HS256'
@@ -63,7 +63,7 @@ final class ServicoTokenJwt
             || !is_string($carga['jti'] ?? null)
             || !is_int($carga['exp'] ?? null)
             || $carga['exp'] <= ($this->agora)()) {
-            throw new TokenInvalido('Declara��es inv�lidas ou expiradas.');
+            throw new TokenInvalido('Declarações inválidas ou expiradas.');
         }
 
         return new IdentidadeToken($carga['sub'], $carga['con'], $carga['jti'], $carga['exp']);
@@ -79,7 +79,7 @@ final class ServicoTokenJwt
         $resultado = base64_decode(strtr($valor, '-_', '+/'), true);
 
         if ($resultado === false) {
-            throw new TokenInvalido('Base64 inv�lido.');
+            throw new TokenInvalido('Base64 inválido.');
         }
 
         return $resultado;

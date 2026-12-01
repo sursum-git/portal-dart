@@ -17,7 +17,7 @@ final class ValidadorConfiguracaoAmbiente
 
         foreach (['APP_SECRET', 'SENHA_BANCO'] as $nome) {
             if (trim((string) ($variaveis[$nome] ?? '')) === '') {
-                throw new \RuntimeException(sprintf('Vari�vel obrigat�ria ausente: %s', $nome));
+                throw new \RuntimeException(sprintf('Variável obrigatória ausente: %s', $nome));
             }
         }
     }

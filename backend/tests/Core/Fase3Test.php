@@ -8,7 +8,7 @@ use Portal\Core\Seguranca\AcessoNegado;
 use Portal\Core\Seguranca\ContextoAcesso;
 
 return static function (SuiteCore $suite): void {
-    $suite->adicionar('Fase 3 submete comando idempotente e n�o duplica efeito', static function (): void {
+    $suite->adicionar('Fase 3 submete comando idempotente e não duplica efeito', static function (): void {
         $efeitos = 0;
         $catalogo = new CatalogoServicos();
         $catalogo->registrar(
@@ -37,13 +37,13 @@ return static function (SuiteCore $suite): void {
         igual('processamento.concluido', $outbox[1]['tipo']);
     });
 
-    $suite->adicionar('Fase 3 recupera falha transit�ria e assina webhook', static function (): void {
+    $suite->adicionar('Fase 3 recupera falha transitória e assina webhook', static function (): void {
         $tentativas = 0;
         $catalogo = new CatalogoServicos();
         $catalogo->registrar('core.instavel', static function () use (&$tentativas): array {
             $tentativas++;
             if ($tentativas < 3) {
-                throw new RuntimeException('falha transit�ria');
+                throw new RuntimeException('falha transitória');
             }
             return ['ok' => true];
         });
