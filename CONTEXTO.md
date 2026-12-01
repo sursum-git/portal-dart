@@ -120,6 +120,9 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - `ServicoClientes` passou a aplicar autorização por recurso e unidade e a registrar a auditoria na mesma transação, incluindo origem, IP, sistema operacional e equipamento quando disponíveis.
 - Um teste de regressão reproduziu a troca de contato principal que violava temporariamente o índice único. O repositório agora remove todos os vínculos de finalidade do agregado antes de regravar o estado final, mantendo a troca atômica. A execução #26 passou com 100 testes PHP próprios, 27 testes PHPUnit (65 asserções) e relatório JUnit com 136 aprovados, zero ignorados e zero falhas. [GitHub Actions #26](https://github.com/sursum-git/portal-dart/actions/runs/46665269515) A validação humana permanece pendente.
 
+- As consultas `ehPrincipal` e `ehPadrao` usam a data atual quando o chamador omite o instante. Uma promoção agendada só aparece na fronteira da troca.
+- A migração 012 preserva os períodos da 011 e bloqueia com SQLSTATE `55000` a exclusão direta de um vínculo com histórico. O repositório que conhece os períodos limpa esse campo explicitamente, substitui os vínculos e reinstala os períodos dentro da mesma transação. O rollback restaura a versão do Cliente e as preferências de contato e endereço.
+
 ## Próximo passo
 
 Implementar a API HTTP autenticada de Cliente na Task 7 do Bloco A.

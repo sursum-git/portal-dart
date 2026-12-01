@@ -318,10 +318,12 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
               WHERE cliente_endereco.contratante_id = EXCLUDED.contratante_id
                 AND cliente_endereco.cliente_id = EXCLUDED.cliente_id',
         );
-        // Liberar os padrões anteriores antes de reinstalar os vínculos da mesma revisão.
+        // A revisão já contém os períodos que serão reinstalados na mesma transação.
         $base = ['contratante' => $cliente->contratanteId(), 'cliente' => $cliente->id()];
-        $this->pdo->prepare('DELETE FROM cliente_endereco_tipo WHERE contratante_id = :contratante AND cliente_id = :cliente')
-            ->execute($base);
+        $escopo = 'WHERE contratante_id = :contratante AND cliente_id = :cliente';
+        $this->pdo->prepare("UPDATE cliente_endereco_tipo SET periodos_preferencia = '{}'
+                             {$escopo} AND NOT isempty(periodos_preferencia)")->execute($base);
+        $this->pdo->prepare("DELETE FROM cliente_endereco_tipo {$escopo}")->execute($base);
         $inserirTipo = $this->pdo->prepare(
             'INSERT INTO cliente_endereco_tipo (contratante_id, cliente_id, cliente_endereco_id, tipo_endereco_id, padrao, periodos_preferencia)
              VALUES (:contratante, :cliente, :endereco, :tipo, :padrao, periodos_preferencia_cliente(CAST(:periodos AS jsonb)))',
@@ -378,10 +380,11 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
               WHERE cliente_contato.contratante_id = EXCLUDED.contratante_id
                 AND cliente_contato.cliente_id = EXCLUDED.cliente_id',
         );
-        $apagarTipos = $this->pdo->prepare(
-            'DELETE FROM cliente_contato_tipo
-              WHERE contratante_id = :contratante AND cliente_id = :cliente AND cliente_contato_id = :contato',
+        $escopoTipo = 'WHERE contratante_id = :contratante AND cliente_id = :cliente AND cliente_contato_id = :contato';
+        $limparPeriodos = $this->pdo->prepare(
+            "UPDATE cliente_contato_tipo SET periodos_preferencia = '{}' {$escopoTipo} AND NOT isempty(periodos_preferencia)",
         );
+        $apagarTipos = $this->pdo->prepare("DELETE FROM cliente_contato_tipo {$escopoTipo}");
         $inserirTipo = $this->pdo->prepare(
             'INSERT INTO cliente_contato_tipo (
                 contratante_id, cliente_id, cliente_contato_id, tipo_contato_id, principal, periodos_preferencia
@@ -403,6 +406,7 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                 'cliente' => $cliente->id(),
                 'contato' => $contato->id,
             ];
+            $limparPeriodos->execute($base);
             $apagarTipos->execute($base);
             $apagarAplicativos->execute($base);
         }

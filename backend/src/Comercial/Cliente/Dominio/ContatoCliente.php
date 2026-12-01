@@ -128,16 +128,7 @@ final readonly class ContatoCliente
 
     public function ehPrincipal(string $tipoId, ?DateTimeImmutable $momento = null): bool
     {
-        if ($momento !== null) {
-            return PreferenciaTemporal::contem($this->periodosPreferencia($tipoId), $momento);
-        }
-        foreach ($this->tipos as $vinculo) {
-            if (strcasecmp($vinculo['tipo']->id, $tipoId) === 0) {
-                return $vinculo['principal'];
-            }
-        }
-
-        return false;
+        return PreferenciaTemporal::contem($this->periodosPreferencia($tipoId), $momento ?? new DateTimeImmutable());
     }
 
     public function possuiAplicativo(string $aplicativoId): bool

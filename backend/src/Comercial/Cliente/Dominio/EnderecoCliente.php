@@ -107,9 +107,9 @@ final readonly class EnderecoCliente
         return [];
     }
 
-    public function ehPadrao(string $tipoId, DateTimeImmutable $momento): bool
+    public function ehPadrao(string $tipoId, ?DateTimeImmutable $momento = null): bool
     {
-        return PreferenciaTemporal::contem($this->periodosPreferencia($tipoId), $momento);
+        return PreferenciaTemporal::contem($this->periodosPreferencia($tipoId), $momento ?? new DateTimeImmutable());
     }
 
     public function comPadrao(string $tipoId, bool $padrao, DateTimeImmutable $momento, ?DateTimeImmutable $ate): self
