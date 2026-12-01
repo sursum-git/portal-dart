@@ -233,6 +233,35 @@ return static function (SuiteCore $suite): void {
         $servico->validarVigencias([$encerrado, $vigente]);
     });
 
+    $suite->adicionar('Substituição antecipa o fim programado para o início do novo documento', static function () use ($tipo, $documento, $novoId): void {
+        $servico = new ServicoDocumentosCliente();
+        $configuracao = $tipo();
+        $anterior = $documento($configuracao, fim: '2026-07-01T00:00:00Z');
+        $novo = $documento($configuracao, inicio: '2026-04-01T00:00:00Z', id: $novoId);
+
+        [$encerrado, $vigente] = $servico->substituir($anterior, $novo);
+
+        igual($anterior->id(), $encerrado->id());
+        igual('2026-04-01', $encerrado->fimEm()?->format('Y-m-d'));
+        igual('2026-07-01', $anterior->fimEm()?->format('Y-m-d'));
+        igual($novo, $vigente);
+        $servico->validarVigencias([$encerrado, $vigente]);
+    });
+
+    $suite->adicionar('Substituição aceita o fim anterior adjacente ao início do novo documento', static function () use ($tipo, $documento, $novoId): void {
+        $servico = new ServicoDocumentosCliente();
+        $configuracao = $tipo();
+        $anterior = $documento($configuracao, fim: '2026-04-01T00:00:00Z');
+        $novo = $documento($configuracao, inicio: '2026-03-31T21:00:00-03:00', id: $novoId);
+
+        [$encerrado, $vigente] = $servico->substituir($anterior, $novo);
+
+        igual($anterior->id(), $encerrado->id());
+        igual($anterior->fimEm()?->getTimestamp(), $encerrado->fimEm()?->getTimestamp());
+        igual($novo, $vigente);
+        $servico->validarVigencias([$encerrado, $vigente]);
+    });
+
     $suite->adicionar('Substituição recusa documento já encerrado e preserva seu fim', static function () use ($tipo, $documento, $novoId): void {
         $servico = new ServicoDocumentosCliente();
         $configuracao = $tipo();

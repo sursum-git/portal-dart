@@ -24,15 +24,17 @@ final class ServicoDocumentosCliente
             throw new InvalidArgumentException('A substituição exige documentos com identificadores distintos.');
         }
 
-        if ($anterior->fimEm() !== null) {
-            throw new InvalidArgumentException('A substituição exige que o documento anterior esteja vigente.');
-        }
-
-        if ($novo->inicioEm() <= $anterior->inicioEm()) {
+        $inicioNovo = $novo->inicioEm();
+        if ($inicioNovo <= $anterior->inicioEm()) {
             throw new InvalidArgumentException('O início do novo documento deve ser posterior ao início do anterior.');
         }
 
-        return [$anterior->encerrarEm($novo->inicioEm()), $novo];
+        $fimAnterior = $anterior->fimEm();
+        if ($fimAnterior !== null && $fimAnterior < $inicioNovo) {
+            throw new InvalidArgumentException('Para substituir, o documento anterior deve estar vigente até o início do novo.');
+        }
+
+        return [$anterior->encerrarEm($inicioNovo), $novo];
     }
 
     public function valorEfetivo(?DocumentoCliente $documento, TipoDocumento $tipo): ?string
