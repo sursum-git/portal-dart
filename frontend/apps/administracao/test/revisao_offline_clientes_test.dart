@@ -71,6 +71,40 @@ void main() {
     });
   }
 
+  test('reabertura offline do vínculo que recebeu 403 conserva o bloqueio de dados e fila', () async {
+    final pasta = await Directory.systemTemp.createTemp('portal-revogacao');
+    addTearDown(() => pasta.deleteSync(recursive: true));
+    final arquivo = '${pasta.path}/base.db';
+    const escopo = 'api|usuario|contratante|unidade|login-anterior';
+    final primeira = BaseLocalSqlite.abrir(arquivo, escopo: escopo);
+    final negado = Remoto()..leitura = () async => throw const FalhaClienteRemoto(403, 'Acesso retirado');
+    final original = abrir(primeira, FilaOperacoesOffline(armazenamento: primeira), negado);
+    await original.salvar(ModeloCliente.fromJson(dados()));
+    await ControladorClientes(original).carregar();
+    primeira.fechar();
+
+    final semRede = Remoto()..leitura = () async => throw http.ClientException('Sem rede');
+    var envios = 0;
+    semRede.escrita = (op) async { envios++; return ModeloCliente.fromJson(dados()); };
+    final segunda = BaseLocalSqlite.abrir(arquivo, escopo: escopo);
+    addTearDown(segunda.fechar);
+    final reaberto = abrir(segunda, FilaOperacoesOffline(armazenamento: segunda), semRede);
+    final tela = ControladorClientes(reaberto);
+    await tela.carregar();
+    expect(tela.clientes, isEmpty);
+    expect(reaberto.listar(), isEmpty);
+    expect(reaberto.obter(clienteId), isNull);
+    await tela.sincronizar();
+    expect(envios, 0);
+    final nova = BaseLocalSqlite.abrir(arquivo, escopo: 'api|usuario|contratante|unidade|login-novo');
+    addTearDown(nova.fechar);
+    final novo = abrir(nova, FilaOperacoesOffline(armazenamento: nova), Remoto());
+    expect(novo.listar(), isEmpty);
+    expect(nova.listarOperacoes(), isEmpty);
+    await novo.salvar(ModeloCliente.fromJson(dados('Novo vínculo')));
+    expect(novo.obter(clienteId)!.nomeAbreviado, 'Novo vínculo');
+  });
+
   for (final criacao in [true, false]) {
     test('duas edições antes de enviar produzem uma única escrita com a última intenção ($criacao)', () async {
       final remoto = Remoto();
