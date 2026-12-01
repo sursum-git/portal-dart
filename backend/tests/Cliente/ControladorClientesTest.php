@@ -273,4 +273,26 @@ return static function (SuiteCore $suite): void {
             igual(5, $escolha->corpo['versao']);
         });
     });
+
+    $suite->adicionar('PATCH completa os dados de um Cliente parcial antes de ativá-lo', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            $situacao = uuidPersistenciaCliente($banco);
+            inserirPersistenciaCliente($banco, 'situacao_cliente', ['id' => $situacao, 'contratante_id' => $ids['contratante'],
+                'codigo' => 'incompleto', 'nome' => 'Incompleto', 'comportamento' => 'incompleto']);
+            $id = uuidPersistenciaCliente($banco);
+            $parcial = Cliente::receberIncompleto($id, $ids['contratante'], $ids['unidade'],
+                situacaoIncompleta: SituacaoCliente::criar($situacao, 'incompleto', 'incompleto'));
+            (new RepositorioClientesPdo($banco))->salvar($parcial);
+            $http = prepararControladorHttpCliente($banco, $ids, ['alterar', 'alterar_situacao']);
+            $resposta = $http['controlador']->rotear('PATCH', '/api/clientes/' . $id, $http['cabecalhos'], [], [
+                'versao' => 1, 'unidadeId' => $ids['unidade'], 'situacaoPadraoId' => $ids['situacao_ativa'],
+                'nomeAbreviado' => 'Completo', 'razaoSocial' => 'Completo Ltda',
+            ], uuidPersistenciaCliente($banco));
+            igual(200, $resposta->status);
+            igual($ids['situacao_ativa'], $resposta->corpo['situacaoPadraoId']);
+            igual(2, $resposta->corpo['versao']);
+            igual(1, count(historicoPersistenciaCliente($banco, $id)));
+        });
+    });
 };
