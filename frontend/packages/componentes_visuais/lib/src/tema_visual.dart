@@ -28,6 +28,7 @@ abstract final class TemaVisual {
     return ThemeData(
       useMaterial3: true,
       colorScheme: esquema,
+      extensions: <ThemeExtension<dynamic>>[tokens],
       fontFamily: tokens.familiaTipografica,
       cardTheme: CardThemeData(
         elevation: tokens.elevacaoCartao,
