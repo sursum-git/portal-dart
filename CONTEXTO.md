@@ -14,10 +14,10 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Core, fases 0 a 7 | Pronto tecnicamente e validado em conjunto | `docs/validacoes/fases-0-a-7.md` |
 | Ambiente local | Docker, PostgreSQL, Valkey e backend já validados. PostgreSQL local indisponível durante a Task 3 | `scripts/iniciar-ambiente-local.ps1` |
 | Testes do core | 20 testes PHP, 0 falhas; 2 testes Dart aprovados | `docs/validacoes/fases-0-a-7.md` |
-| Suíte cumulativa | Validada no GitHub Actions. 146 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #33](https://github.com/sursum-git/portal-dart/actions/runs/46678664454) |
+| Suíte cumulativa | Validada no GitHub Actions. 155 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #45](https://github.com/sursum-git/portal-dart/actions/runs/46687286239) |
 | Tema visual | Publicação, troca automática e reversão validadas | `docs/validacoes/fase-0.md` |
-| Fase 8 | Aberta; desenho e planos técnicos de Cliente concluídos | `docs/validacoes/fase-8.md` |
-| Código comercial da fase 8 | Tasks 1 a 7 implementadas e validadas no PostgreSQL 17 pelo GitHub Actions | `backend/migrations/009_criar_cliente.sql`, `backend/src/Comercial/Cliente` e [GitHub Actions #33](https://github.com/sursum-git/portal-dart/actions/runs/46678664454) |
+| Fase 8 | Em execução; Bloco A de Cliente implementado tecnicamente, com validação integrada e humana ainda pendentes | `docs/validacoes/fase-8.md` |
+| Cliente — Bloco A | Tasks 1 a 8 implementadas; backend, API, Flutter e protocolo offline validados no GitHub Actions | `backend/src/Comercial/Cliente`, `frontend/packages/clientes` e [GitHub Actions #45](https://github.com/sursum-git/portal-dart/actions/runs/46687286239) |
 | Git local | Commit-base `9d74618`; branch isolada `feature/cliente-fase-8` | `work/portal-dart-source/.worktrees/cliente-fase-8` |
 | GitHub público | Base inicial publicada na branch `main`; README automático substituído pelo README do projeto | `https://github.com/sursum-git/portal-dart` |
 
@@ -60,7 +60,7 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 
 ## Ressalvas antes de produção
 
-- Persistência offline real no dispositivo.
+- Persistência offline durável no navegador; desktop e mobile nativos já usam SQLite, enquanto o adaptador web ainda usa memória até receber WASM/IndexedDB.
 - OAuth real Microsoft/Google.
 - Adaptadores reais de e-mail/Telegram.
 - Workers persistentes para filas/outbox.
@@ -125,6 +125,10 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - `ControladorClientes` implementa listagem paginada estável, consulta, criação, alteração, subcadastros, catálogos, correção e substituição. Respostas levam `X-Correlacao`, versão otimista e situação de integração; falhas são separadas em 401, 403, 404, 409 e 422 sem expor dados de outro contratante.
 - O ciclo de teste confirmou primeiro seis falhas pela API ausente na execução #30. A implementação passou na execução #33 com 110 testes PHP próprios, 27 testes PHPUnit (65 asserções) e relatório JUnit com 146 aprovados, zero ignorados e zero falhas. [GitHub Actions #30](https://github.com/sursum-git/portal-dart/actions/runs/46675798283) · [GitHub Actions #33](https://github.com/sursum-git/portal-dart/actions/runs/46678664454) A validação humana permanece pendente.
 
+- A Task 8 criou o pacote Flutter `clientes`, a lista e o formulário administrativo, os tokens visuais compartilhados e o protocolo offline com UUID, versão-base, reenvio idempotente, conflito e remoção por delta.
+- O pacote `sincronizacao_offline` ganhou `BaseLocalSqlite` persistente para ambientes nativos, incluindo registros, cursor e fila após reabertura. No navegador, a fábrica mantém temporariamente `BaseLocalEmMemoria` até o adaptador WASM/IndexedDB.
+- A execução #45 validou a Task 8: 110 testes PHP próprios, 27 testes PHPUnit com 65 asserções e relatório JUnit com 155 aprovados, zero ignorados e zero falhas. [GitHub Actions #45](https://github.com/sursum-git/portal-dart/actions/runs/46687286239) A validação humana visual permanece pendente.
+
 ## Próximo passo
 
-Implementar o pacote Flutter, a interface administrativa e o protocolo offline na Task 8 do Bloco A.
+Executar a validação integrada e documentar as evidências da Task 9 do Bloco A.
