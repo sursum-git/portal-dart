@@ -18,7 +18,7 @@ use Portal\Comercial\Cliente\Dominio\SituacaoCliente;
 use Portal\Comercial\Cliente\Dominio\TipoContato;
 use Portal\Comercial\Cliente\Dominio\TipoDocumento;
 use Portal\Core\Confiabilidade\ConflitoVersao;
-use RuntimeException;
+use Portal\Core\Seguranca\AcessoNegado;
 use Throwable;
 
 final readonly class RepositorioClientesPdo implements RepositorioClientes
@@ -26,6 +26,11 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
     public function __construct(private PDO $pdo)
     {
         $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    }
+
+    public function usaConexao(PDO $pdo): bool
+    {
+        return $this->pdo === $pdo;
     }
 
     public function salvar(Cliente $cliente): void
@@ -75,6 +80,22 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
 
     public function obter(string $contratanteId, string $clienteId): Cliente
     {
+        // O chamador também pode estar em uma transação READ COMMITTED.
+        // Cada escrita altera a versão da raiz na mesma transação que todos os filhos.
+        $verificar = $this->pdo->prepare('SELECT versao FROM cliente WHERE contratante_id = ? AND id = ?');
+        for ($tentativa = 0; $tentativa < 3; $tentativa++) {
+            $cliente = $this->carregarAgregado($contratanteId, $clienteId);
+            $verificar->execute([$contratanteId, $clienteId]);
+            if ((int) $verificar->fetchColumn() === $cliente->versao()) {
+                return $cliente;
+            }
+        }
+
+        throw new ConflitoVersao('O Cliente mudou repetidamente durante a leitura.');
+    }
+
+    private function carregarAgregado(string $contratanteId, string $clienteId): Cliente
+    {
         $comando = $this->pdo->prepare(
             'SELECT c.id, c.contratante_id, c.codigo_erp_padrao, c.nome_abreviado, c.razao_social, c.versao,
                     s.id AS situacao_id, s.codigo AS situacao_codigo, s.comportamento AS situacao_comportamento
@@ -88,7 +109,7 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
         $comando->execute(['contratante' => $contratanteId, 'id' => $clienteId]);
         $linha = $comando->fetch(PDO::FETCH_ASSOC);
         if ($linha === false) {
-            throw new RuntimeException('Cliente não encontrado.');
+            throw new AcessoNegado('Operação não autorizada.');
         }
 
         $situacao = SituacaoCliente::criar(
@@ -211,12 +232,12 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                 'cliente' => $cliente->id(),
                 'tipo' => $documento->tipo()->id(),
                 'valor' => $documento->valorPuro(),
-                'inicio' => $documento->inicioEm()->format(DATE_ATOM),
-                'fim' => $documento->fimEm()?->format(DATE_ATOM),
+                'inicio' => $documento->inicioEm()->format('Y-m-d\TH:i:s.uP'),
+                'fim' => $documento->fimEm()?->format('Y-m-d\TH:i:s.uP'),
                 'origem' => $documento->origem(),
             ]);
             if ($comando->rowCount() !== 1) {
-                throw new RuntimeException('Documento pertence a outro Cliente ou contratante.');
+                throw new AcessoNegado('Operação não autorizada.');
             }
         }
     }
@@ -250,6 +271,14 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
               WHERE cliente_endereco.contratante_id = EXCLUDED.contratante_id
                 AND cliente_endereco.cliente_id = EXCLUDED.cliente_id',
         );
+        // Liberar os padrões anteriores antes de reinstalar os vínculos da mesma revisão.
+        $base = ['contratante' => $cliente->contratanteId(), 'cliente' => $cliente->id()];
+        $this->pdo->prepare('DELETE FROM cliente_endereco_tipo WHERE contratante_id = :contratante AND cliente_id = :cliente')
+            ->execute($base);
+        $inserirTipo = $this->pdo->prepare(
+            'INSERT INTO cliente_endereco_tipo (contratante_id, cliente_id, cliente_endereco_id, tipo_endereco_id, padrao)
+             VALUES (:contratante, :cliente, :endereco, :tipo, :padrao)',
+        );
         foreach ($cliente->enderecos() as $endereco) {
             $comando->execute([
                 'id' => $endereco->id,
@@ -267,12 +296,19 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                 'cep_generico' => $endereco->cepGenerico ? 'true' : 'false',
                 'latitude' => $endereco->latitude,
                 'longitude' => $endereco->longitude,
-                'inicio' => $endereco->inicioEm->format(DATE_ATOM),
-                'fim' => $endereco->fimEm?->format(DATE_ATOM),
+                'inicio' => $endereco->inicioEm->format('Y-m-d\TH:i:s.uP'),
+                'fim' => $endereco->fimEm?->format('Y-m-d\TH:i:s.uP'),
                 'origem' => $endereco->origem,
             ]);
             if ($comando->rowCount() !== 1) {
-                throw new RuntimeException('Endereço pertence a outro Cliente ou contratante.');
+                throw new AcessoNegado('Operação não autorizada.');
+            }
+            foreach ($endereco->tipos as $tipo) {
+                $inserirTipo->execute($base + [
+                    'endereco' => $endereco->id,
+                    'tipo' => $tipo['tipoId'],
+                    'padrao' => $tipo['padrao'] ? 'true' : 'false',
+                ]);
             }
         }
     }
@@ -335,12 +371,12 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                 'cliente' => $cliente->id(),
                 'meio' => $contato->meio,
                 'valor' => $contato->valor,
-                'inicio' => $contato->inicioEm->format(DATE_ATOM),
-                'fim' => $contato->fimEm?->format(DATE_ATOM),
+                'inicio' => $contato->inicioEm->format('Y-m-d\TH:i:s.uP'),
+                'fim' => $contato->fimEm?->format('Y-m-d\TH:i:s.uP'),
                 'origem' => $contato->origem,
             ]);
             if ($comando->rowCount() !== 1) {
-                throw new RuntimeException('Contato pertence a outro Cliente ou contratante.');
+                throw new AcessoNegado('Operação não autorizada.');
             }
 
             foreach ($contato->tipos as $vinculo) {
@@ -442,6 +478,18 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
         );
         $comando->execute(['contratante' => $contratanteId, 'cliente' => $clienteId]);
 
+        $tipos = $this->pdo->prepare(
+            'SELECT cliente_endereco_id, tipo_endereco_id, padrao FROM cliente_endereco_tipo
+              WHERE contratante_id = ? AND cliente_id = ? ORDER BY tipo_endereco_id',
+        );
+        $tipos->execute([$contratanteId, $clienteId]);
+        $porEndereco = [];
+        foreach ($tipos->fetchAll(PDO::FETCH_ASSOC) as $tipo) {
+            $porEndereco[$tipo['cliente_endereco_id']][] = [
+                'tipoId' => $tipo['tipo_endereco_id'], 'padrao' => $this->booleano($tipo['padrao']),
+            ];
+        }
+
         $enderecos = [];
         foreach ($comando->fetchAll(PDO::FETCH_ASSOC) as $linha) {
             $enderecos[] = new EnderecoCliente(
@@ -463,6 +511,7 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                 inicioEm: new DateTimeImmutable((string) $linha['inicio_em']),
                 fimEm: $linha['fim_em'] === null ? null : new DateTimeImmutable((string) $linha['fim_em']),
                 origem: (string) $linha['origem'],
+                tipos: $porEndereco[$linha['id']] ?? [],
             );
         }
 

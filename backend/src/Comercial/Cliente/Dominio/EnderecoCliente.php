@@ -15,6 +15,10 @@ final readonly class EnderecoCliente
     public ?string $bairroId;
     public ?string $numero;
 
+    /** @var list<array{tipoId: string, padrao: bool}> */
+    public array $tipos;
+
+    /** @param list<array{tipoId: string, padrao: bool}> $tipos */
     public function __construct(
         public string $id,
         public string $contratanteId,
@@ -34,10 +38,25 @@ final readonly class EnderecoCliente
         public DateTimeImmutable $inicioEm,
         public ?DateTimeImmutable $fimEm,
         public string $origem,
+        array $tipos = [],
     ) {
         self::validarUuid($id, 'endereço');
         self::validarUuid($contratanteId, 'contratante');
         self::validarUuid($clienteId, 'Cliente');
+        $porTipo = [];
+        foreach ($tipos as $vinculo) {
+            if (!is_array($vinculo) || !is_string($vinculo['tipoId'] ?? null) || !is_bool($vinculo['padrao'] ?? null)) {
+                throw new InvalidArgumentException('Vínculo de tipo de endereço inválido.');
+            }
+            $tipoId = strtolower($vinculo['tipoId']);
+            self::validarUuid($tipoId, 'tipo de endereço');
+            if (isset($porTipo[$tipoId])) {
+                throw new InvalidArgumentException('Tipo de endereço duplicado.');
+            }
+            $porTipo[$tipoId] = ['tipoId' => $tipoId, 'padrao' => $vinculo['padrao']];
+        }
+        ksort($porTipo);
+        $this->tipos = array_values($porTipo);
         $this->paisId = $this->identificarLocalidade($paisId, 'pais');
         $this->estadoId = $this->identificarLocalidade($estadoId, 'estado');
         $this->cidadeId = $this->identificarLocalidade($cidadeId, 'cidade');
@@ -66,7 +85,7 @@ final readonly class EnderecoCliente
     {
         $campos = [
             'paisId', 'estadoId', 'cidadeId', 'bairroId', 'cep', 'logradouro', 'numero', 'complemento',
-            'semNumero', 'cepGenerico', 'latitude', 'longitude', 'origem',
+            'semNumero', 'cepGenerico', 'latitude', 'longitude', 'origem', 'tipos',
         ];
         if (array_diff(array_keys($alteracoes), $campos) !== []) {
             throw new InvalidArgumentException('Campo inválido para correção de endereço.');
