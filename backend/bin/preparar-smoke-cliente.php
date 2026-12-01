@@ -165,8 +165,7 @@ try {
     throw $erro;
 }
 
-$segredo = hash('sha256', (string) (getenv('APP_SECRET') ?: 'portal-dart-desenvolvimento'));
-$tokens = new ServicoTokenJwt($segredo, static fn (): int => time());
+$tokens = ServicoTokenJwt::doAmbiente();
 $ids['token'] = $tokens->emitir($ids['usuarioId'], $ids['contratanteId'], 900);
 
 echo json_encode($ids, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . PHP_EOL;

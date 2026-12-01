@@ -156,6 +156,14 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - Na base conjunta `23d906b`, o [PR #5](https://github.com/sursum-git/portal-dart/pull/5) passou na execução [#65](https://github.com/sursum-git/portal-dart/actions/runs/46697467666), commit `648c64c`. Foram 193/193 testes JUnit, zero falhas e zero ignorados, incluindo 147 testes PHP próprios, 27 PHPUnit com 69 asserções, Flutter, OpenAPI e smoke HTTP. A 010 do ERP e as migrações 011–013 de preferências foram aplicadas e reaplicadas pelo teste de atualização. [Relatórios JUnit](https://github.com/sursum-git/portal-dart/actions/runs/46697467666/artifacts/15513424269)
 - O [PR #5](https://github.com/sursum-git/portal-dart/pull/5) foi incorporado a `feature/cliente-fase-8` no [commit `51ea0c3`](https://github.com/sursum-git/portal-dart/commit/51ea0c3c48ecbdec9d8fc24d8aa4fe891af6dff9). A [execução pós-merge #68](https://github.com/sursum-git/portal-dart/actions/runs/46699752060) confirmou 193/193 testes JUnit, zero falhas e zero ignorados, incluindo o smoke HTTP autenticado. [Relatórios JUnit](https://github.com/sursum-git/portal-dart/actions/runs/46699752060/artifacts/15515671591)
 
+### Revisão da API de Cliente — Task 7, rodada 1
+
+O [PR #6](https://github.com/sursum-git/portal-dart/pull/6) parte da base integrada `7ba2883`. O commit `f58c4ea` acrescentou a cobertura antes da produção. Na [execução RED #70](https://github.com/sursum-git/portal-dart/actions/runs/46703537814), 147 dos 161 testes de regressão passaram e 14 falharam. Falharam os cenários de JWT ausente/fraco, indisponibilidade, reenvio, visibilidade e situação por unidade, histórico, 404 uniforme, correlação/metadados, tipos e origem da auditoria, além do contrato HTTP.
+
+A migração 014 registra o resultado da escrita, as permissões efetivamente verificadas e o hash da carga, na mesma transação PostgreSQL do agregado e da auditoria. A chave é isolada por contratante, usuário, unidade e operação HTTP. A repetição revalida as permissões atuais antes de recuperar corpo, status, versão e correlação originais. A mesma chave com dados divergentes e uma operação concorrente em andamento recebem códigos 409 distintos. O registro persiste após reiniciar o processo.
+
+A inicialização de Clientes exige `APP_SECRET` com pelo menos 32 bytes. O ambiente de teste gera um segredo aleatório. A auditoria registra a origem `api` e o par da conexão. `PROXIES_CONFIAVEIS` admite uma lista explícita de IPs exatos, separados por vírgula. Com lista vazia, o par é a origem de rede. O histórico projeta os dois instantâneos para a unidade selecionada e pagina por versão crescente. O status da integração é `conflito` para conflito aberto na unidade e `pendente` até existir confirmação completa da versão pelo ERP.
+
 ## Próximo passo
 
 Implementar inbox idempotente, combinação e conflito por campo na Task 3 do Bloco B; a validação humana visual do Bloco A continua pendente.

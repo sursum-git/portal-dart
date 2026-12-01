@@ -9,6 +9,7 @@ use PDO;
 use Portal\Comercial\Cliente\Dominio\AplicativoComunicacao;
 use Portal\Comercial\Cliente\Dominio\Cliente;
 use Portal\Comercial\Cliente\Dominio\ClienteUnidade;
+use Portal\Comercial\Cliente\Dominio\ClienteNaoEncontrado;
 use Portal\Comercial\Cliente\Dominio\ContatoCliente;
 use Portal\Comercial\Cliente\Dominio\DocumentoCliente;
 use Portal\Comercial\Cliente\Dominio\EnderecoCliente;
@@ -146,7 +147,7 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
         $comando->execute(['contratante' => $contratanteId, 'id' => $clienteId]);
         $linha = $comando->fetch(PDO::FETCH_ASSOC);
         if ($linha === false) {
-            throw new AcessoNegado('Operação não autorizada.');
+            throw new ClienteNaoEncontrado('Cliente não encontrado.');
         }
 
         $situacao = SituacaoCliente::criar(
@@ -170,7 +171,7 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
         );
     }
 
-    public function buscar(FiltroClientes $filtro): array
+    public function buscar(FiltroClientes $filtro, ?string $unidadeId = null): array
     {
         $condicoes = ['c.contratante_id = :contratante'];
         $parametros = ['contratante' => $filtro->contratanteId];
@@ -184,7 +185,14 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
             $parametros['texto_codigo'] = $busca;
         }
         if ($filtro->situacaoId !== null) {
-            $condicoes[] = 'c.situacao_padrao_id = :situacao';
+            if ($unidadeId === null) {
+                $condicoes[] = 'c.situacao_padrao_id = :situacao';
+            } else {
+                $condicoes[] = 'COALESCE((SELECT u.situacao_excecao_id FROM cliente_unidade u
+                    WHERE (u.contratante_id, u.cliente_id) = (c.contratante_id, c.id)
+                      AND u.unidade_id = :unidade), c.situacao_padrao_id) = :situacao';
+                $parametros['unidade'] = $unidadeId;
+            }
             $parametros['situacao'] = $filtro->situacaoId;
         }
 

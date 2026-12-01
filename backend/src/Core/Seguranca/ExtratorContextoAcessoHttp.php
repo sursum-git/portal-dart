@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Portal\Core\Seguranca;
 
 use Closure;
-use Throwable;
+use InvalidArgumentException;
 
 final class ExtratorContextoAcessoHttp
 {
@@ -41,7 +41,7 @@ final class ExtratorContextoAcessoHttp
         $identidade = $this->tokens->validar($partes[1]);
         try {
             $contexto = ($this->resolverContexto)($identidade->usuarioId);
-        } catch (Throwable $erro) {
+        } catch (InvalidArgumentException $erro) {
             throw new TokenInvalido('Identidade do token não encontrada.', previous: $erro);
         }
 

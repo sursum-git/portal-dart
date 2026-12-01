@@ -25,15 +25,17 @@ final readonly class RespostaCliente
         array $corpo,
         string $correlacao,
         ?int $versao = null,
-        string $situacaoIntegracao = 'sincronizado',
     ): self {
         $cabecalhos = [
             'Content-Type' => 'application/json; charset=utf-8',
             'X-Correlacao' => $correlacao,
-            'X-Situacao-Integracao' => $situacaoIntegracao,
         ];
         if ($versao !== null) {
             $cabecalhos['X-Versao'] = (string) $versao;
+        }
+
+        if (isset($corpo['situacaoIntegracao'])) {
+            $cabecalhos['X-Situacao-Integracao'] = $corpo['situacaoIntegracao'];
         }
 
         return new self($status, $cabecalhos, $corpo);

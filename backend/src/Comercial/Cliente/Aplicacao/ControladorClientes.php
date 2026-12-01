@@ -13,6 +13,7 @@ use PDO;
 use PDOException;
 use Portal\Comercial\Cliente\Dominio\AplicativoComunicacao;
 use Portal\Comercial\Cliente\Dominio\Cliente;
+use Portal\Comercial\Cliente\Dominio\ClienteNaoEncontrado;
 use Portal\Comercial\Cliente\Dominio\CatalogoEmUso;
 use Portal\Comercial\Cliente\Dominio\ClienteUnidade;
 use Portal\Comercial\Cliente\Dominio\ContatoCliente;
@@ -69,6 +70,18 @@ final class ControladorClientes
         $caminho = '/' . trim($caminho, '/');
 
         try {
+            $escrever = function (Closure $acao) use ($cabecalhos, $corpo, $metodo, $caminho, $correlacao): RespostaCliente {
+                $contexto = $this->extrator->extrair($cabecalhos);
+                $unidade = $this->unidade($corpo);
+                return (new IdempotenciaHttpCliente($this->pdo, $this->servico))->executar(
+                    $contexto, $unidade, $metodo . ' ' . strtolower($caminho),
+                    $this->cabecalho($cabecalhos, 'Idempotency-Key'), $corpo, $correlacao,
+                    static function () use ($corpo, $acao): RespostaCliente {
+                        ValidadorEntradaCliente::corpo($corpo);
+                        return $acao();
+                    },
+                );
+            };
             if (preg_match('#^/api/clientes/catalogos/([a-z0-9-]+)$#', $caminho, $partes) === 1) {
                 return $metodo === 'GET'
                     ? $this->listarCatalogo($partes[1], $cabecalhos, $consulta, $correlacao)
@@ -78,7 +91,7 @@ final class ControladorClientes
             if ($caminho === '/api/clientes') {
                 return match ($metodo) {
                     'GET' => $this->listar($cabecalhos, $consulta, $correlacao),
-                    'POST' => $this->criar($cabecalhos, $corpo, $correlacao),
+                    'POST' => $escrever(fn () => $this->criar($cabecalhos, $corpo, $correlacao)),
                     default => $this->metodoNaoPermitido($correlacao),
                 };
             }
@@ -86,21 +99,25 @@ final class ControladorClientes
             $uuid = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}';
             if (preg_match("#^/api/clientes/catalogos/([a-z0-9-]+)/({$uuid})$#", $caminho, $partes) === 1) {
                 return $metodo === 'PUT'
-                    ? $this->manterCatalogo($partes[1], $partes[2], $cabecalhos, $corpo, $correlacao)
+                    ? $escrever(fn () => $this->manterCatalogo($partes[1], $partes[2], $cabecalhos, $corpo, $correlacao))
                     : $this->metodoNaoPermitido($correlacao);
             }
 
             if (preg_match("#^/api/clientes/({$uuid})/(contatos)/({$uuid})/principal$#", $caminho, $partes) === 1
                 || preg_match("#^/api/clientes/({$uuid})/(enderecos)/({$uuid})/padrao$#", $caminho, $partes) === 1) {
                 return $metodo === 'POST'
-                    ? $this->definirPreferencia($partes[1], $partes[3], $partes[2] === 'contatos', $cabecalhos, $corpo, $correlacao)
+                    ? $escrever(fn () => $this->definirPreferencia($partes[1], $partes[3], $partes[2] === 'contatos', $cabecalhos, $corpo, $correlacao))
                     : $this->metodoNaoPermitido($correlacao);
             }
 
+            if (preg_match("#^/api/clientes/({$uuid})/historico$#", $caminho, $partes) === 1) {
+                return $metodo === 'GET' ? $this->historico($partes[1], $cabecalhos, $consulta, $correlacao)
+                    : $this->metodoNaoPermitido($correlacao);
+            }
             if (preg_match("#^/api/clientes/({$uuid})$#", $caminho, $partes) === 1) {
                 return match ($metodo) {
                     'GET' => $this->consultar($partes[1], $cabecalhos, $consulta, $correlacao),
-                    'PATCH' => $this->alterar($partes[1], $cabecalhos, $corpo, $correlacao),
+                    'PATCH' => $escrever(fn () => $this->alterar($partes[1], $cabecalhos, $corpo, $correlacao)),
                     default => $this->metodoNaoPermitido($correlacao),
                 };
             }
@@ -111,10 +128,10 @@ final class ControladorClientes
                 }
                 if ($metodo === 'POST') {
                     return match ($partes[2]) {
-                        'unidades' => $this->habilitarUnidade($partes[1], $cabecalhos, $corpo, $correlacao),
-                        'documentos' => $this->adicionarDocumento($partes[1], $cabecalhos, $corpo, $correlacao),
-                        'enderecos' => $this->adicionarEndereco($partes[1], $cabecalhos, $corpo, $correlacao),
-                        'contatos' => $this->adicionarContato($partes[1], $cabecalhos, $corpo, $correlacao),
+                        'unidades' => $escrever(fn () => $this->habilitarUnidade($partes[1], $cabecalhos, $corpo, $correlacao)),
+                        'documentos' => $escrever(fn () => $this->adicionarDocumento($partes[1], $cabecalhos, $corpo, $correlacao)),
+                        'enderecos' => $escrever(fn () => $this->adicionarEndereco($partes[1], $cabecalhos, $corpo, $correlacao)),
+                        'contatos' => $escrever(fn () => $this->adicionarContato($partes[1], $cabecalhos, $corpo, $correlacao)),
                         default => $this->metodoNaoPermitido($correlacao),
                     };
                 }
@@ -124,19 +141,21 @@ final class ControladorClientes
 
             if (preg_match("#^/api/clientes/({$uuid})/(documentos|enderecos|contatos)/({$uuid})$#", $caminho, $partes) === 1) {
                 return $metodo === 'PATCH'
-                    ? $this->corrigir($partes[1], $partes[2], $partes[3], $cabecalhos, $corpo, $correlacao)
+                    ? $escrever(fn () => $this->corrigir($partes[1], $partes[2], $partes[3], $cabecalhos, $corpo, $correlacao))
                     : $this->metodoNaoPermitido($correlacao);
             }
 
             if (preg_match("#^/api/clientes/({$uuid})/(documentos|enderecos|contatos)/({$uuid})/substituicoes$#", $caminho, $partes) === 1) {
                 return $metodo === 'POST'
-                    ? $this->substituir($partes[1], $partes[2], $partes[3], $cabecalhos, $corpo, $correlacao)
+                    ? $escrever(fn () => $this->substituir($partes[1], $partes[2], $partes[3], $cabecalhos, $corpo, $correlacao))
                     : $this->metodoNaoPermitido($correlacao);
             }
 
             return RespostaCliente::erro(404, 'nao_encontrado', 'Rota não encontrada.', $correlacao);
         } catch (TokenInvalido) {
             return RespostaCliente::erro(401, 'autenticacao_necessaria', 'Token de acesso ausente ou inválido.', $correlacao);
+        } catch (ClienteNaoEncontrado) {
+            return RespostaCliente::erro(404, 'cliente_nao_encontrado', 'Cliente não encontrado.', $correlacao);
         } catch (AcessoNegado|\OutOfBoundsException) {
             return RespostaCliente::erro(403, 'acesso_negado', 'Operação não autorizada.', $correlacao);
         } catch (ConflitoVersao $erro) {
@@ -149,7 +168,10 @@ final class ControladorClientes
             if (in_array($erro->getCode(), ['23505', '23P01'], true)) {
                 return RespostaCliente::erro(409, 'conflito_dados', 'O cadastro conflita com o estado atual.', $correlacao);
             }
-            return RespostaCliente::erro(422, 'dados_invalidos', 'Os dados informados não puderam ser persistidos.', $correlacao);
+            if (in_array($erro->getCode(), ['22P02', '22001', '22003', '22007', '22008', '23502', '23514'], true)) {
+                return RespostaCliente::erro(422, 'dados_invalidos', 'Valor inválido para o cadastro.', $correlacao);
+            }
+            return RespostaCliente::erro(500, 'erro_interno', 'Não foi possível concluir a operação.', $correlacao);
         } catch (InvalidArgumentException|DomainException|DateMalformedStringException $erro) {
             return RespostaCliente::erro(422, 'dados_invalidos', $erro->getMessage(), $correlacao);
         } catch (RuntimeException $erro) {
@@ -166,11 +188,11 @@ final class ControladorClientes
     public function listar(array $cabecalhos, array $consulta, string $correlacao): RespostaCliente
     {
         $contexto = $this->extrator->extrair($cabecalhos);
-        $unidadeId = $this->unidade($consulta, $cabecalhos);
+        $unidadeId = $this->unidade($consulta);
         $limite = $this->inteiro($consulta['limite'] ?? 50, 'limite');
         $deslocamento = $this->inteiro($consulta['deslocamento'] ?? 0, 'deslocamento');
-        $texto = isset($consulta['texto']) && is_string($consulta['texto']) ? $consulta['texto'] : null;
-        $situacaoId = isset($consulta['situacaoId']) && is_string($consulta['situacaoId']) ? $consulta['situacaoId'] : null;
+        $texto = $this->textoOpcional($consulta['texto'] ?? null, 'texto');
+        $situacaoId = isset($consulta['situacaoId']) ? ValidadorEntradaCliente::uuid($consulta['situacaoId'], 'situacaoId') : null;
         $clientes = $this->servico->listar(
             $contexto,
             $unidadeId,
@@ -178,7 +200,7 @@ final class ControladorClientes
         );
 
         return RespostaCliente::sucesso(200, [
-            'itens' => array_map(fn (Cliente $cliente): array => $this->serializar($cliente), $clientes),
+            'itens' => array_map(fn (Cliente $cliente): array => $this->serializar($cliente, $unidadeId), $clientes),
             'limite' => $limite,
             'deslocamento' => $deslocamento,
         ], $correlacao);
@@ -188,9 +210,9 @@ final class ControladorClientes
     public function consultar(string $clienteId, array $cabecalhos, array $consulta, string $correlacao): RespostaCliente
     {
         $contexto = $this->extrator->extrair($cabecalhos);
-        $cliente = $this->servico->consultar($contexto, $clienteId, $this->unidade($consulta, $cabecalhos));
+        $cliente = $this->servico->consultar($contexto, $clienteId, $this->unidade($consulta));
 
-        return RespostaCliente::sucesso(200, $this->serializar($cliente), $correlacao, $cliente->versao());
+        return RespostaCliente::sucesso(200, $this->serializar($cliente, $this->unidade($consulta)), $correlacao, $cliente->versao());
     }
 
     /** @param array<string, string|string[]> $cabecalhos @param array<string, mixed> $corpo */
@@ -213,14 +235,14 @@ final class ControladorClientes
             $this->metadados($cabecalhos, $correlacao),
         );
 
-        return RespostaCliente::sucesso(201, $this->serializar($cliente), $correlacao, $cliente->versao());
+        return RespostaCliente::sucesso(201, $this->serializar($cliente, $this->unidade($corpo)), $correlacao, $cliente->versao());
     }
 
     /** @param array<string, string|string[]> $cabecalhos @param array<string, mixed> $corpo */
     public function alterar(string $clienteId, array $cabecalhos, array $corpo, string $correlacao): RespostaCliente
     {
         $contexto = $this->extrator->extrair($cabecalhos);
-        $unidade = $this->unidade($corpo, $cabecalhos);
+        $unidade = $this->unidade($corpo);
         $versao = $this->inteiro($corpo['versao'] ?? null, 'versao');
         $dados = array_diff_key($corpo, array_flip(['id', 'unidadeId', 'versao', 'situacaoPadraoId']));
         $meta = $this->metadados($cabecalhos, $correlacao);
@@ -233,7 +255,7 @@ final class ControladorClientes
             $cliente = $this->servico->alterar($contexto, $clienteId, $unidade, $versao, $dados, $meta);
         }
 
-        return RespostaCliente::sucesso(200, $this->serializar($cliente), $correlacao, $cliente->versao());
+        return RespostaCliente::sucesso(200, $this->serializar($cliente, $this->unidade($corpo)), $correlacao, $cliente->versao());
     }
 
     /** @param array<string, string|string[]> $cabecalhos @param array<string, mixed> $consulta */
@@ -245,9 +267,10 @@ final class ControladorClientes
         string $correlacao,
     ): RespostaCliente {
         $contexto = $this->extrator->extrair($cabecalhos);
-        $cliente = $this->servico->consultar($contexto, $clienteId, $this->unidade($consulta, $cabecalhos));
+        $cliente = $this->servico->consultar($contexto, $clienteId, $this->unidade($consulta));
+        $unidade = $this->unidade($consulta);
         $itens = match ($colecao) {
-            'unidades' => array_map(fn ($item): array => $this->serializarUnidade($item), $cliente->unidades()),
+            'unidades' => $this->unidadesSelecionadas($cliente, $unidade),
             'documentos' => array_map(fn (DocumentoCliente $item): array => $this->serializarDocumento($item), $cliente->documentos()),
             'enderecos' => array_map(fn (EnderecoCliente $item): array => $this->serializarEndereco($item), $cliente->enderecos()),
             'contatos' => array_map(fn (ContatoCliente $item): array => $this->serializarContato($item), $cliente->contatos()),
@@ -257,7 +280,6 @@ final class ControladorClientes
         return RespostaCliente::sucesso(200, [
             'itens' => $itens,
             'versao' => $cliente->versao(),
-            'situacaoIntegracao' => 'sincronizado',
         ], $correlacao, $cliente->versao());
     }
 
@@ -272,13 +294,13 @@ final class ControladorClientes
         $cliente = $this->servico->adicionarDocumento(
             $contexto,
             $clienteId,
-            $this->unidade($corpo, $cabecalhos),
+            $this->unidade($corpo),
             $this->inteiro($corpo['versao'] ?? null, 'versao'),
             $this->novoDocumento($contexto, $clienteId, $corpo),
             $this->metadados($cabecalhos, $correlacao),
         );
 
-        return RespostaCliente::sucesso(201, $this->serializar($cliente), $correlacao, $cliente->versao());
+        return RespostaCliente::sucesso(201, $this->serializar($cliente, $this->unidade($corpo)), $correlacao, $cliente->versao());
     }
 
     /** @param array<string, string|string[]> $cabecalhos @param array<string, mixed> $corpo */
@@ -292,13 +314,13 @@ final class ControladorClientes
         $cliente = $this->servico->adicionarEndereco(
             $contexto,
             $clienteId,
-            $this->unidade($corpo, $cabecalhos),
+            $this->unidade($corpo),
             $this->inteiro($corpo['versao'] ?? null, 'versao'),
             $this->novoEndereco($contexto, $clienteId, $corpo),
             $this->metadados($cabecalhos, $correlacao),
         );
 
-        return RespostaCliente::sucesso(201, $this->serializar($cliente), $correlacao, $cliente->versao());
+        return RespostaCliente::sucesso(201, $this->serializar($cliente, $this->unidade($corpo)), $correlacao, $cliente->versao());
     }
 
     /** @param array<string, string|string[]> $cabecalhos @param array<string, mixed> $corpo */
@@ -312,13 +334,13 @@ final class ControladorClientes
         $cliente = $this->servico->adicionarContato(
             $contexto,
             $clienteId,
-            $this->unidade($corpo, $cabecalhos),
+            $this->unidade($corpo),
             $this->inteiro($corpo['versao'] ?? null, 'versao'),
             $this->novoContato($contexto, $clienteId, $corpo),
             $this->metadados($cabecalhos, $correlacao),
         );
 
-        return RespostaCliente::sucesso(201, $this->serializar($cliente), $correlacao, $cliente->versao());
+        return RespostaCliente::sucesso(201, $this->serializar($cliente, $this->unidade($corpo)), $correlacao, $cliente->versao());
     }
 
     /**
@@ -334,7 +356,7 @@ final class ControladorClientes
         string $correlacao,
     ): RespostaCliente {
         $contexto = $this->extrator->extrair($cabecalhos);
-        $unidade = $this->unidade($corpo, $cabecalhos);
+        $unidade = $this->unidade($corpo);
         $versao = $this->inteiro($corpo['versao'] ?? null, 'versao');
         $meta = $this->metadados($cabecalhos, $correlacao);
         $dados = array_diff_key($corpo, array_flip(['unidadeId', 'versao']));
@@ -354,7 +376,7 @@ final class ControladorClientes
             'contatos' => $this->servico->corrigirContato($contexto, $clienteId, $unidade, $versao, $registroId, $dados, $meta),
         };
 
-        return RespostaCliente::sucesso(200, $this->serializar($cliente), $correlacao, $cliente->versao());
+        return RespostaCliente::sucesso(200, $this->serializar($cliente, $this->unidade($corpo)), $correlacao, $cliente->versao());
     }
 
     /**
@@ -370,9 +392,10 @@ final class ControladorClientes
         string $correlacao,
     ): RespostaCliente {
         $contexto = $this->extrator->extrair($cabecalhos);
-        $unidade = $this->unidade($corpo, $cabecalhos);
+        $unidade = $this->unidade($corpo);
         $versao = $this->inteiro($corpo['versao'] ?? null, 'versao');
         $meta = $this->metadados($cabecalhos, $correlacao);
+        $this->texto($corpo, 'inicioEm');
         if ($colecao === 'documentos') {
             if (!array_key_exists('tipoDocumentoId', $corpo)) {
                 $atual = $this->servico->consultarParaSubstituicao($contexto, $clienteId, $unidade, $versao);
@@ -389,7 +412,7 @@ final class ControladorClientes
                 $this->novoContato($contexto, $clienteId, $corpo, $atual->contato($registroId)), $meta);
         }
 
-        return RespostaCliente::sucesso(201, $this->serializar($cliente), $correlacao, $cliente->versao());
+        return RespostaCliente::sucesso(201, $this->serializar($cliente, $this->unidade($corpo)), $correlacao, $cliente->versao());
     }
 
     /** @param array<string, string|string[]> $cabecalhos @param array<string, mixed> $consulta */
@@ -400,7 +423,7 @@ final class ControladorClientes
         string $correlacao,
     ): RespostaCliente {
         $contexto = $this->extrator->extrair($cabecalhos);
-        $this->servico->autorizarConsulta($contexto, $this->unidade($consulta, $cabecalhos));
+        $this->servico->autorizarConsulta($contexto, $this->unidade($consulta));
         $mapa = [
             'situacoes' => ['situacao_cliente', 'codigo'],
             'tipos-documento' => ['tipo_documento', 'codigo'],
@@ -435,6 +458,35 @@ final class ControladorClientes
         return RespostaCliente::sucesso(200, ['itens' => $itens], $correlacao);
     }
 
+    private function historico(string $id, array $cabecalhos, array $consulta, string $correlacao): RespostaCliente
+    {
+        $contexto = $this->extrator->extrair($cabecalhos);
+        $unidade = $this->unidade($consulta);
+        $limite = $this->inteiro($consulta['limite'] ?? 50, 'limite');
+        $deslocamento = $this->inteiro($consulta['deslocamento'] ?? 0, 'deslocamento');
+        if ($limite < 1 || $limite > 200 || $deslocamento < 0) {
+            throw new InvalidArgumentException('Paginação do histórico inválida.');
+        }
+        $historico = $this->servico->consultarHistorico($contexto, $id, $unidade, $limite, $deslocamento);
+        $itens = [];
+        foreach ($historico as $linha) {
+            $evento = ['versaoAnterior' => (int) $linha['versao_anterior'], 'versaoNova' => (int) $linha['versao_nova'],
+                'correlacao' => $linha['correlacao'], 'ocorridoEm' => (new DateTimeImmutable($linha['ocorrido_em']))->format(DATE_ATOM)];
+            foreach (['antes', 'depois'] as $campo) {
+                $dados = $linha[$campo];
+                unset($dados['contratanteId']);
+                if (isset($dados['unidades'])) {
+                    $dados['unidades'] = array_values(array_filter($dados['unidades'],
+                        static fn (array $vinculo): bool => $vinculo['unidadeId'] === $unidade));
+                }
+                $evento[$campo] = (object) $dados;
+            }
+            $itens[] = $evento;
+        }
+        return RespostaCliente::sucesso(200, ['itens' => $itens, 'limite' => $limite,
+            'deslocamento' => $deslocamento], $correlacao);
+    }
+
     private function habilitarUnidade(string $clienteId, array $cabecalhos, array $corpo, string $correlacao): RespostaCliente
     {
         $contexto = $this->extrator->extrair($cabecalhos);
@@ -444,14 +496,14 @@ final class ControladorClientes
             $this->textoOpcional($corpo['codigoErpExcecao'] ?? null, 'codigoErpExcecao'), $situacao);
         $cliente = $this->servico->habilitarUnidade($contexto, $clienteId, $this->inteiro($corpo['versao'] ?? null, 'versao'),
             $vinculo, $this->metadados($cabecalhos, $correlacao));
-        return RespostaCliente::sucesso(200, $this->serializar($cliente), $correlacao, $cliente->versao());
+        return RespostaCliente::sucesso(200, $this->serializar($cliente, $this->unidade($corpo)), $correlacao, $cliente->versao());
     }
 
     private function definirPreferencia(string $clienteId, string $registroId, bool $contato, array $cabecalhos,
         array $corpo, string $correlacao): RespostaCliente
     {
         $contexto = $this->extrator->extrair($cabecalhos);
-        $unidade = $this->unidade($corpo, $cabecalhos);
+        $unidade = $this->unidade($corpo);
         $versao = $this->inteiro($corpo['versao'] ?? null, 'versao');
         $tipo = $this->texto($corpo, 'tipoId');
         $momento = isset($corpo['momento']) ? new DateTimeImmutable($this->texto($corpo, 'momento')) : ($this->agora)();
@@ -459,7 +511,7 @@ final class ControladorClientes
         $cliente = $contato
             ? $this->servico->definirContatoPrincipal($contexto, $clienteId, $unidade, $versao, $registroId, $tipo, $meta, $momento)
             : $this->servico->definirEnderecoPadrao($contexto, $clienteId, $unidade, $versao, $registroId, $tipo, $meta, $momento);
-        return RespostaCliente::sucesso(200, $this->serializar($cliente), $correlacao, $cliente->versao());
+        return RespostaCliente::sucesso(200, $this->serializar($cliente, $this->unidade($corpo)), $correlacao, $cliente->versao());
     }
 
     private function manterCatalogo(string $catalogo, string $id, array $cabecalhos, array $corpo, string $correlacao): RespostaCliente
@@ -469,7 +521,7 @@ final class ControladorClientes
         if ($versao < 0) {
             throw new InvalidArgumentException('A versão do catálogo deve ser zero ou positiva.');
         }
-        $item = $this->servico->manterCatalogo($contexto, $this->unidade($corpo, $cabecalhos), $catalogo, $id,
+        $item = $this->servico->manterCatalogo($contexto, $this->unidade($corpo), $catalogo, $id,
             array_diff_key($corpo, array_flip(['versao', 'unidadeId'])), $this->metadados($cabecalhos, $correlacao), $versao);
         unset($item['contratante_id']);
         return RespostaCliente::sucesso(200, $item, $correlacao, $item['versao']);
@@ -480,32 +532,31 @@ final class ControladorClientes
         return RespostaCliente::erro(405, 'metodo_nao_permitido', 'Método não permitido para a rota.', $correlacao);
     }
 
-    /** @param array<string, mixed> $dados @param array<string, string|string[]> $cabecalhos */
-    private function unidade(array $dados, array $cabecalhos): string
+    private function unidade(array $dados): string
     {
-        if (isset($dados['unidadeId']) && is_string($dados['unidadeId'])) {
-            return $dados['unidadeId'];
-        }
-        $valor = $this->cabecalho($cabecalhos, 'X-Unidade-Id');
-        if ($valor === null || trim($valor) === '') {
-            throw new InvalidArgumentException('Unidade é obrigatória.');
-        }
-
-        return $valor;
+        return ValidadorEntradaCliente::uuid($dados['unidadeId'] ?? null, 'unidadeId');
     }
 
     /** @param array<string, string|string[]> $cabecalhos */
     private function metadados(array $cabecalhos, string $correlacao): MetadadosOperacao
     {
-        $ip = $this->cabecalho($cabecalhos, 'X-Forwarded-For') ?? $this->cabecalho($cabecalhos, 'X-IP');
-        if ($ip !== null && str_contains($ip, ',')) {
-            $ip = trim(explode(',', $ip)[0]);
+        $par = $_SERVER['REMOTE_ADDR'] ?? null;
+        $ip = filter_var($par, FILTER_VALIDATE_IP) ? $par : null;
+        $proxies = array_filter(array_map('trim', explode(',', (string) getenv('PROXIES_CONFIAVEIS'))));
+        if ($ip !== null && in_array($ip, $proxies, true)) {
+            $cadeia = explode(',', $this->cabecalho($cabecalhos, 'X-Forwarded-For') ?? '');
+            foreach (array_reverse($cadeia) as $anterior) {
+                $anterior = trim($anterior);
+                if (!filter_var($anterior, FILTER_VALIDATE_IP) || !in_array($ip, $proxies, true)) {
+                    break;
+                }
+                $ip = $anterior;
+            }
         }
-
         return new MetadadosOperacao(
             'administracao-clientes',
             $correlacao,
-            $this->cabecalho($cabecalhos, 'X-Origem') ?? 'api',
+            'api',
             $ip,
             $this->cabecalho($cabecalhos, 'X-Sistema-Operacional'),
             $this->cabecalho($cabecalhos, 'X-Equipamento'),
@@ -772,7 +823,7 @@ final class ControladorClientes
     }
 
     /** @return array<string, mixed> */
-    private function serializar(Cliente $cliente): array
+    private function serializar(Cliente $cliente, string $unidade): array
     {
         return [
             'id' => $cliente->id(),
@@ -780,9 +831,10 @@ final class ControladorClientes
             'razaoSocial' => $cliente->razaoSocial(),
             'codigoErpPadrao' => $cliente->codigoErpPadrao(),
             'situacaoPadraoId' => $cliente->situacao()->id(),
+            'situacaoIntegracao' => $this->situacaoIntegracao($cliente, $unidade),
             'versao' => $cliente->versao(),
             'situacaoIntegracao' => 'sincronizado',
-            'unidades' => array_map(fn ($item): array => $this->serializarUnidade($item), $cliente->unidades()),
+            'unidades' => $this->unidadesSelecionadas($cliente, $unidade),
             'documentos' => array_map(fn (DocumentoCliente $item): array => $this->serializarDocumento($item), $cliente->documentos()),
             'enderecos' => array_map(fn (EnderecoCliente $item): array => $this->serializarEndereco($item), $cliente->enderecos()),
             'contatos' => array_map(fn (ContatoCliente $item): array => $this->serializarContato($item), $cliente->contatos()),
@@ -790,7 +842,26 @@ final class ControladorClientes
     }
 
     /** @return array<string, mixed> */
-    private function serializarUnidade($unidade): array
+    private function unidadesSelecionadas(Cliente $cliente, string $selecao): array
+    {
+        foreach ($cliente->unidades() as $unidade) {
+            if (strcasecmp($unidade->unidadeId(), $selecao) === 0) {
+                return [$this->serializarUnidade($unidade)];
+            }
+        }
+        return [];
+    }
+
+    private function situacaoIntegracao(Cliente $cliente, string $unidade): string
+    {
+        $consulta = $this->pdo->prepare("SELECT EXISTS (SELECT 1 FROM conflito_sincronizacao_cliente
+            WHERE contratante_id = ? AND cliente_id = ? AND unidade_id = ? AND situacao = 'aberto')");
+        $consulta->execute([$cliente->contratanteId(), $cliente->id(), $unidade]);
+        // Ainda não existe confirmação ERP da versão completa do agregado.
+        return $consulta->fetchColumn() ? 'conflito' : 'pendente';
+    }
+
+    private function serializarUnidade(ClienteUnidade $unidade): array
     {
         return [
             'unidadeId' => $unidade->unidadeId(),
