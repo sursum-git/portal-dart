@@ -505,6 +505,7 @@ return static function (SuiteCore $suite): void {
             igual(1, versaoReciboAntigoCliente($banco, $ids, $chave));
             $outra = chamarApiRevisao($banco, $http, 'POST', '', ['nomeAbreviado' => 'Divergente'] + $dados, $cab);
             igual(409, $outra->status);
+            igual('conflito_idempotencia', $outra->corpo['codigo']);
             igual(1, versaoReciboAntigoCliente($banco, $ids, $chave));
             $repetida = chamarApiRevisao($banco, $http, 'POST', '', array_reverse($dados, true), $cab);
             igual(201, $repetida->status);
@@ -537,6 +538,92 @@ return static function (SuiteCore $suite): void {
             $q = $banco->prepare('SELECT count(*) FROM cliente WHERE contratante_id = ?');
             $q->execute([$ids['contratante']]);
             igual(1, (int) $q->fetchColumn());
+        });
+    });
+
+    $suite->adicionar('Migração 015 promove o recibo R2 de [{}] e conserva a promoção na reaplicação', static function (): void {
+        testarClienteEmDuasConexoes(static function (PDO $banco, PDO $outra, array $ids): void {
+            $banco->exec('CREATE TEMP TABLE idempotencia_http_cliente (LIKE public.idempotencia_http_cliente INCLUDING ALL)');
+            $http = prepararControladorHttpCliente($banco, $ids, ['criar']);
+            $chave = uuidPersistenciaCliente($banco);
+            $cab = ['Idempotency-Key' => $chave];
+            $dados = ['extensao' => [(object) []], 'nomeAbreviado' => 'R2', 'razaoSocial' => 'R2 Ltda', 'unidadeId' => $ids['unidade']];
+            $original = chamarApiRevisao($banco, $http, 'POST', '', $dados, $cab);
+            igual(201, $original->status);
+            $hashR2 = hash('sha256', json_encode($dados, JSON_THROW_ON_ERROR));
+            igual($hashR2, $banco->query('SELECT hash_carga FROM idempotencia_http_cliente')->fetchColumn());
+            // Só a tabela temporária volta ao esquema 014. A 015 roda integralmente.
+            $banco->exec('ALTER TABLE pg_temp.idempotencia_http_cliente DROP COLUMN versao_hash');
+            $migracao = file_get_contents(__DIR__ . '/../../migrations/015_versionar_hash_idempotencia_http_cliente.sql');
+            $banco->exec($migracao);
+            igual(1, versaoReciboAntigoCliente($banco, $ids, $chave));
+
+            $repetida = chamarApiRevisao($banco, $http, 'POST', '', $dados, $cab);
+            igual(201, $repetida->status);
+            igual($original->corpo, $repetida->corpo);
+            igual($original->cabecalhos, $repetida->cabecalhos);
+            igual(2, versaoReciboAntigoCliente($banco, $ids, $chave));
+            $banco->exec($migracao);
+            igual(2, versaoReciboAntigoCliente($banco, $ids, $chave));
+            foreach (['cliente', 'auditoria_alteracao', 'idempotencia_http_cliente'] as $tabela) {
+                $consulta = $banco->prepare("SELECT count(*) FROM $tabela WHERE contratante_id = ?");
+                $consulta->execute([$ids['contratante']]);
+                igual(1, (int) $consulta->fetchColumn(), $tabela);
+            }
+        });
+    });
+
+    $suite->adicionar('Coincidência com o hash atual conserva perdas de tipo R1 e de precisão R2', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            $http = prepararControladorHttpCliente($banco, $ids, ['criar']);
+            foreach ([
+                // O R1 também podia guardar este digest se o objeto chegasse em ordem a, z.
+                ['itens' => [[]], 'objeto' => (object) ['a' => 1, 'z' => 2]],
+                // Mesmo o R2 reduzia 0.10000000000000001 a 0.1.
+                ['itens' => [(object) []], 'numero' => 0.1],
+            ] as $extensoes) {
+                $chave = uuidPersistenciaCliente($banco);
+                $cab = ['Idempotency-Key' => $chave];
+                $dados = $extensoes + ['nomeAbreviado' => 'Antigo', 'razaoSocial' => 'Antigo Ltda', 'unidadeId' => $ids['unidade']];
+                ksort($dados, SORT_STRING);
+                $original = chamarApiRevisao($banco, $http, 'POST', '', $dados, $cab);
+                igual(201, $original->status);
+                instalarReciboAntigoCliente($banco, $ids, $chave, hash('sha256', json_encode($dados, JSON_THROW_ON_ERROR)));
+                if (isset($dados['objeto'])) { $dados['objeto'] = (object) ['z' => 2, 'a' => 1]; }
+                $repetida = chamarApiRevisao($banco, $http, 'POST', '', $dados, $cab);
+                igual(409, $repetida->status);
+                igual('recibo_legado_ambiguo', $repetida->corpo['codigo']);
+                igual(1, versaoReciboAntigoCliente($banco, $ids, $chave));
+                igual(1, count(historicoPersistenciaCliente($banco, $original->corpo['id'])));
+            }
+        });
+    });
+
+    $suite->adicionar('Ordem histórica de objeto R1 não comprovável devolve conflito inconclusivo sem escrita', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            $http = prepararControladorHttpCliente($banco, $ids, ['criar']);
+            $chave = uuidPersistenciaCliente($banco);
+            $cab = ['Idempotency-Key' => $chave];
+            $dados = ['extensao' => (object) ['z' => 1, 'a' => 2], 'nomeAbreviado' => 'R1',
+                'razaoSocial' => 'R1 Ltda', 'unidadeId' => $ids['unidade']];
+            $original = chamarApiRevisao($banco, $http, 'POST', '', $dados, $cab);
+            igual(201, $original->status);
+            $hashR1 = hash('sha256', json_encode($dados, JSON_THROW_ON_ERROR));
+            instalarReciboAntigoCliente($banco, $ids, $chave, $hashR1);
+            $dados['extensao'] = (object) ['a' => 2, 'z' => 1];
+            $repetida = chamarApiRevisao($banco, $http, 'POST', '', $dados, $cab);
+            igual(409, $repetida->status);
+            igual('legado_inconclusivo', $repetida->corpo['codigo']);
+            igual(1, versaoReciboAntigoCliente($banco, $ids, $chave));
+            $consulta = $banco->prepare('SELECT hash_carga FROM idempotencia_http_cliente WHERE contratante_id = ? AND chave = ?');
+            $consulta->execute([$ids['contratante'], $chave]);
+            igual($hashR1, $consulta->fetchColumn());
+            igual(1, count(historicoPersistenciaCliente($banco, $original->corpo['id'])));
+            $consulta = $banco->prepare('SELECT count(*) FROM cliente WHERE contratante_id = ?');
+            $consulta->execute([$ids['contratante']]);
+            igual(1, (int) $consulta->fetchColumn());
         });
     });
 
