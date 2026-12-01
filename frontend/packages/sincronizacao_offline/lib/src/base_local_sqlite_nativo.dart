@@ -5,12 +5,14 @@ import 'package:sqlite3/sqlite3.dart';
 import '../sincronizacao_offline.dart';
 
 final class BaseLocalSqlite implements BaseLocal, ArmazenamentoOperacoesOffline {
-  BaseLocalSqlite._(this._banco);
+  BaseLocalSqlite._(this._banco, this._escopo);
+
+  final String _escopo;
 
   final Database _banco;
 
-  static BaseLocalSqlite abrir(String caminho) {
-    final base = BaseLocalSqlite._(sqlite3.open(caminho));
+  static BaseLocalSqlite abrir(String caminho, {String escopo = ''}) {
+    final base = BaseLocalSqlite._(sqlite3.open(caminho), escopo);
     base._migrar();
     return base;
   }
@@ -42,15 +44,42 @@ final class BaseLocalSqlite implements BaseLocal, ArmazenamentoOperacoesOffline 
         dados_json TEXT NOT NULL
       )
     ''');
-    _banco.execute(
-      "INSERT OR IGNORE INTO estado_local (chave, valor_inteiro) VALUES ('cursor', 0)",
-    );
+    _banco.execute('''
+      CREATE TABLE IF NOT EXISTS operacao_escopo (
+        escopo TEXT NOT NULL, id TEXT NOT NULL, carga TEXT NOT NULL, PRIMARY KEY(escopo,id)
+      )
+    ''');
+    // O legado não registrava identidade. Continua acessível somente ao consumidor sem escopo.
+    _banco.execute("""
+      INSERT OR IGNORE INTO operacao_escopo (escopo,id,carga)
+      SELECT '', id, json_object('id',id,'entidade',entidade,'registro',registro_id,'tipo',tipo,
+        'versao',versao_base,'dados',json(dados_json)) FROM operacao_local
+      WHERE NOT EXISTS (SELECT 1 FROM estado_local WHERE chave = 'migracao_fila_2')
+    """);
+    _banco.execute("INSERT OR IGNORE INTO estado_local VALUES ('migracao_fila_2',1)");
+    _banco.execute('INSERT OR IGNORE INTO estado_local (chave, valor_inteiro) VALUES (?, 0)', [_cursorChave]);
+  }
+
+  String get _cursorChave => _escopo.isEmpty ? 'cursor' : jsonEncode([_escopo, 'cursor']);
+  String _entidade(String nome) => _escopo.isEmpty ? nome : jsonEncode([_escopo, nome]);
+
+  @override
+  Future<T> transacionar<T>(T Function() acao) async {
+    _banco.execute('BEGIN IMMEDIATE');
+    try {
+      final resultado = acao();
+      _banco.execute('COMMIT');
+      return resultado;
+    } catch (_) {
+      _banco.execute('ROLLBACK');
+      rethrow;
+    }
   }
 
   @override
   int get cursor {
     final resultado = _banco.select(
-      "SELECT valor_inteiro FROM estado_local WHERE chave = 'cursor'",
+      'SELECT valor_inteiro FROM estado_local WHERE chave = ?', [_cursorChave],
     );
     return resultado.isEmpty ? 0 : resultado.first['valor_inteiro'] as int;
   }
@@ -60,7 +89,7 @@ final class BaseLocalSqlite implements BaseLocal, ArmazenamentoOperacoesOffline 
     final resultado = _banco.select(
       'SELECT entidade, id, versao, dados_json FROM registro_local '
       'WHERE entidade = ? AND id = ?',
-      [entidade, id],
+      [_entidade(entidade), id],
     );
     return resultado.isEmpty ? null : _registro(resultado.first);
   }
@@ -70,7 +99,7 @@ final class BaseLocalSqlite implements BaseLocal, ArmazenamentoOperacoesOffline 
       .select(
         'SELECT entidade, id, versao, dados_json FROM registro_local '
         'WHERE entidade = ? ORDER BY id',
-        [entidade],
+        [_entidade(entidade)],
       )
       .map(_registro)
       .toList(growable: false);
@@ -86,7 +115,7 @@ final class BaseLocalSqlite implements BaseLocal, ArmazenamentoOperacoesOffline 
         dados_json = excluded.dados_json
       WHERE registro_local.versao <= excluded.versao
       ''',
-      [registro.entidade, registro.id, registro.versao, jsonEncode(registro.dados)],
+      [_entidade(registro.entidade), registro.id, registro.versao, jsonEncode(registro.dados)],
     );
   }
 
@@ -94,7 +123,7 @@ final class BaseLocalSqlite implements BaseLocal, ArmazenamentoOperacoesOffline 
   void excluir(String entidade, String id) {
     _banco.execute(
       'DELETE FROM registro_local WHERE entidade = ? AND id = ?',
-      [entidade, id],
+      [_entidade(entidade), id],
     );
   }
 
@@ -104,57 +133,33 @@ final class BaseLocalSqlite implements BaseLocal, ArmazenamentoOperacoesOffline 
       throw StateError('Cursor não pode retroceder.');
     }
     _banco.execute(
-      "UPDATE estado_local SET valor_inteiro = ? WHERE chave = 'cursor'",
-      [cursor],
+      'UPDATE estado_local SET valor_inteiro = ? WHERE chave = ?',
+      [cursor, _cursorChave],
     );
   }
 
   @override
   List<OperacaoLocal> listarOperacoes() => _banco
-      .select(
-        'SELECT id, entidade, registro_id, tipo, versao_base, dados_json '
-        'FROM operacao_local ORDER BY rowid',
-      )
-      .map(
-        (linha) => OperacaoLocal(
-          id: linha['id'] as String,
-          entidade: linha['entidade'] as String,
-          registroId: linha['registro_id'] as String,
-          tipo: TipoOperacaoLocal.values.byName(linha['tipo'] as String),
-          versaoBase: linha['versao_base'] as int,
-          dados: _mapa(linha['dados_json'] as String),
-        ),
-      )
+      .select('SELECT carga FROM operacao_escopo WHERE escopo = ? ORDER BY rowid', [_escopo])
+      .map((r) => OperacaoLocal.deMapa(jsonDecode(r['carga'] as String) as Map<String, dynamic>))
       .toList(growable: false);
 
   @override
   void salvarOperacao(OperacaoLocal operacao) {
-    _banco.execute(
-      '''
-      INSERT OR IGNORE INTO operacao_local
-        (id, entidade, registro_id, tipo, versao_base, dados_json)
-      VALUES (?, ?, ?, ?, ?, ?)
-      ''',
-      [
-        operacao.id,
-        operacao.entidade,
-        operacao.registroId,
-        operacao.tipo.name,
-        operacao.versaoBase,
-        jsonEncode(operacao.dados),
-      ],
-    );
+    _banco.execute('INSERT INTO operacao_escopo (escopo,id,carga) VALUES (?,?,?) '
+        'ON CONFLICT(escopo,id) DO UPDATE SET carga = excluded.carga',
+        [_escopo, operacao.id, jsonEncode(operacao.serializar())]);
   }
 
   @override
   void removerOperacao(String operacaoId) {
-    _banco.execute('DELETE FROM operacao_local WHERE id = ?', [operacaoId]);
+    _banco.execute('DELETE FROM operacao_escopo WHERE escopo = ? AND id = ?', [_escopo, operacaoId]);
   }
 
   void fechar() => _banco.close();
 
-  static RegistroLocal _registro(Row linha) => RegistroLocal(
-    entidade: linha['entidade'] as String,
+  RegistroLocal _registro(Row linha) => RegistroLocal(
+    entidade: _escopo.isEmpty ? linha['entidade'] as String : (jsonDecode(linha['entidade'] as String) as List).last as String,
     id: linha['id'] as String,
     versao: linha['versao'] as int,
     dados: _mapa(linha['dados_json'] as String),

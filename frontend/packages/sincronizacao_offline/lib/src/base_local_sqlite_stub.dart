@@ -3,7 +3,7 @@ import '../sincronizacao_offline.dart';
 final class BaseLocalSqlite implements BaseLocal, ArmazenamentoOperacoesOffline {
   BaseLocalSqlite._();
 
-  static BaseLocalSqlite abrir(String caminho) {
+  static BaseLocalSqlite abrir(String caminho, {String escopo = ''}) {
     throw UnsupportedError(
       'SQLite web exige inicialização WASM/IndexedDB específica da aplicação.',
     );
@@ -11,6 +11,8 @@ final class BaseLocalSqlite implements BaseLocal, ArmazenamentoOperacoesOffline 
 
   Never _indisponivel() => throw UnsupportedError('BaseLocalSqlite indisponível nesta plataforma.');
 
+  @override
+  Future<T> transacionar<T>(T Function() acao) => _indisponivel();
   @override
   int get cursor => _indisponivel();
   @override

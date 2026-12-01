@@ -20,6 +20,7 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Cliente — Bloco A | Tasks 1 a 9 concluídas; backend, API, Flutter, offline e smoke HTTP autenticado validados | `scripts/validar-cliente-bloco-a.ps1` e [GitHub Actions #52](https://github.com/sursum-git/portal-dart/actions/runs/46691442776) |
 | Cliente — Bloco B | Tasks 1 e 2 concluídas: esquema, contrato e identificação segura dos registros do ERP | `backend/src/Comercial/Cliente/Integracao` e [GitHub Actions #64](https://github.com/sursum-git/portal-dart/actions/runs/46697273732) |
 | Revisão integrada da Task 6 | PR #5 incorporado à feature no commit `51ea0c3`. Suíte pós-merge aprovada | [GitHub Actions #68](https://github.com/sursum-git/portal-dart/actions/runs/46699752060) |
+| Revisão Flutter da Task 8 | Rodada 1 no [PR #7](https://github.com/sursum-git/portal-dart/pull/7), aguardando revisão independente. 249/249 JUnit. | [GitHub Actions #100](https://github.com/sursum-git/portal-dart/actions/runs/46736407694) |
 | Revisão integrada da Task 7 | [PR #6](https://github.com/sursum-git/portal-dart/pull/6) incorporado a `feature/cliente-fase-8` após a quinta rodada | [Commit de merge `cbae328`](https://github.com/sursum-git/portal-dart/commit/cbae32834c3a90966d9150aecb1d653161fc6793) |
 | Git local | Commit-base `9d74618`; branch isolada `feature/cliente-fase-8` | `work/portal-dart-source/.worktrees/cliente-fase-8` |
 | GitHub público | Base inicial publicada na branch `main`; README automático substituído pelo README do projeto | `https://github.com/sursum-git/portal-dart` |
@@ -63,7 +64,7 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 
 ## Ressalvas antes de produção
 
-- Persistência offline durável no navegador; desktop e mobile nativos já usam SQLite, enquanto o adaptador web ainda usa memória até receber WASM/IndexedDB.
+- O host de cada plataforma precisa entregar uma sessão autenticada pelo canal `portal/sessao` e notificar trocas/revogações em `portal/sessao/mudancas`. OAuth real ainda depende de configuração.
 - OAuth real Microsoft/Google.
 - Adaptadores reais de e-mail/Telegram.
 - Workers persistentes para filas/outbox.
@@ -217,6 +218,18 @@ A [execução pós-merge #89](https://github.com/sursum-git/portal-dart/actions/
 
 Para implantar, atualize todos os gravadores de Clientes antes de aplicar a 013. Aplique a 014 antes de liberar o tráfego de escrita da API. Aplique a 015 e atualize todos os processos HTTP de escrita antes de liberar o tráfego que depende das garantias de idempotência V2.
 
+### Revisão Flutter da Task 8 — rodada 1
+
+O [PR #7](https://github.com/sursum-git/portal-dart/pull/7) parte de `87b9a4c`. O [RED #91](https://github.com/sursum-git/portal-dart/actions/runs/46730244373) confirmou 12 falhas na suíte Flutter. O [RED #92](https://github.com/sursum-git/portal-dart/actions/runs/46730972357) confirmou que a rota de delta devolvia 404. Os testes de transporte também cobrem a perda da resposta depois da gravação e a reabertura da base.
+
+A sessão da plataforma fornece origem, usuário, contratante, unidade, identificador de vínculo, token temporário e expiração. O vínculo permanece estável na renovação e muda a cada novo login. Sem sessão válida, o aplicativo pede login e não abre a base. SQLite e IndexedDB isolam registros, operações e cursor pela identidade completa. Uma negativa 401/403 marca o vínculo como revogado em transação local. Ao reabrir, o aplicativo verifica a marca antes de apresentar o cadastro. Somente um vínculo novo do host pode abrir outro escopo. A fila anterior continua isolada. O legado sem identidade fica fora dos escopos autenticados. Os fluxos de subcadastro aceitam os IDs dos catálogos da unidade.
+
+A migração 016 guarda manifestos de UUID, versão e resumo da projeção em cada cursor por contratante, usuário e unidade. A retirada de um vínculo de `escopo_sincronizacao_usuario` gera remoção no delta para um registro gerenciado pelo core, preservando a consulta online ao mestre. O aplicativo atualiza o delta antes de reenviar operações. O endpoint percorre o cadastro em páginas de 200 sob uma leitura consistente. A fila preserva cargas já enviadas, encadeia versões e separa o estado local do estado do ERP. A validação visual e a ligação do provedor OAuth ao host permanecem pendentes. Antes de produção, dimensionar o custo da varredura e da retenção dos manifestos para o volume de cada contratante.
+
+A [execução #95](https://github.com/sursum-git/portal-dart/actions/runs/46733238958) expôs a falta de projeção imediata do filho offline. A [#96](https://github.com/sursum-git/portal-dart/actions/runs/46733429652) reproduziu a ausência do tombstone ao retirar o vínculo do core. A [#97](https://github.com/sursum-git/portal-dart/actions/runs/46734249617) mostrou que o PATCH do nome também enviava campos intactos e pedia a permissão para alterar situação. O [teste isolado `b2a7e8c`](https://github.com/sursum-git/portal-dart/commit/b2a7e8c89c77ecf1b7c9facab4c8009ba1522f82) reproduziu na [#99](https://github.com/sursum-git/portal-dart/actions/runs/46735594212) a reaparição do cache ao reabrir o SQLite offline depois de 403. A esteira também conferiu a resolução efetiva dos três lockfiles e passou a exigir essas versões.
+
+O commit [`ab62d1e`](https://github.com/sursum-git/portal-dart/commit/ab62d1eabdce52ba12152639a585c7404c497558) passou na [execução GREEN #100](https://github.com/sursum-git/portal-dart/actions/runs/46736407694) com **249/249 JUnit**, zero falhas e zero ignorados. Foram 179 testes PHP próprios, 27 PHPUnit com 69 asserções, quatro análises Flutter/Dart, testes de widget, SQLite reaberto, IndexedDB reaberto em Chrome, contratos OpenAPI e smoke HTTP autenticado. [Relatórios JUnit](https://github.com/sursum-git/portal-dart/actions/runs/46736407694/artifacts/15535277909)
+
 ## Próximo passo
 
-Implementar inbox idempotente, combinação e conflito por campo na Task 3 do Bloco B; a validação humana visual do Bloco A continua pendente.
+Revisar de forma independente o PR #7. A validação humana da lista e do formulário continua pendente. A próxima tarefa de implementação do Bloco B é a inbox idempotente com combinação e conflito por campo.

@@ -10,6 +10,48 @@ servers:
 security:
   - tokenAcesso: []
 paths:
+  /api/clientes/delta:
+    get:
+      operationId: consultarDeltaClientes
+      summary: Consulta as mudanças na projeção do usuário e unidade desde o cursor
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeIdConsulta'}
+        - name: cursor
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        '200':
+          headers:
+            X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+          description: Alterações e remoções em uma leitura consistente do cadastro autorizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cursorBase, cursor, alteracoes]
+                properties:
+                  cursorBase: {type: integer, minimum: 0}
+                  cursor: {type: integer, minimum: 0}
+                  alteracoes:
+                    type: array
+                    items:
+                      type: object
+                      required: [registroId, versao, excluido, dados]
+                      properties:
+                        registroId: {type: string, format: uuid}
+                        versao: {type: integer, minimum: 1}
+                        excluido: {type: boolean}
+                        dados:
+                          oneOf:
+                            - {$ref: '#/components/schemas/Cliente'}
+                            - {type: array, maxItems: 0}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '422': {$ref: '#/components/responses/erroValidacao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes:
     get:
       operationId: listarClientes
