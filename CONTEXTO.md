@@ -1,6 +1,6 @@
 # Índice de contexto do portal-dart
 
-**Atualizado em:** 01/12/2026 08h (Fortaleza)
+**Atualizado em:** 01/12/2026 09h (Fortaleza)
 **Regra de manutenção:** todo chat/agente deste projeto deve ler este arquivo antes de trabalhar e atualizá-lo depois de qualquer mudança relevante. Ver `AGENTS.md`.
 
 ## Objetivo do projeto
@@ -17,7 +17,7 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Suíte cumulativa | Validada no GitHub Actions. 57 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #5](https://github.com/sursum-git/portal-dart/actions/runs/46557336366) |
 | Tema visual | Publicação, troca automática e reversão validadas | `docs/validacoes/fase-0.md` |
 | Fase 8 | Aberta; desenho e planos técnicos de Cliente concluídos | `docs/validacoes/fase-8.md` |
-| Código comercial da fase 8 | Tasks 1 a 3 do Bloco A implementadas e validadas no PostgreSQL 17 pelo GitHub Actions | `backend/migrations/009_criar_cliente.sql`, `backend/src/Comercial/Cliente/Dominio` e [GitHub Actions #11](https://github.com/sursum-git/portal-dart/actions/runs/46642473182) |
+| Código comercial da fase 8 | Tasks 1 a 3 validadas no PostgreSQL 17; Task 4 de localidades e endereços implementada e aguardando CI | `backend/migrations/009_criar_cliente.sql`, `backend/src/Comercial/Cliente/Dominio` e [GitHub Actions #11](https://github.com/sursum-git/portal-dart/actions/runs/46642473182) |
 | Git local | Commit-base `9d74618`; branch isolada `feature/cliente-fase-8` | `work/portal-dart-source/.worktrees/cliente-fase-8` |
 | GitHub público | Base inicial publicada na branch `main`; README automático substituído pelo README do projeto | `https://github.com/sursum-git/portal-dart` |
 
@@ -105,7 +105,9 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - A Task 3 adicionou TipoDocumento, DocumentoCliente, ServicoDocumentosCliente e PeriodoSobreposto em `backend/src/Comercial/Cliente/Dominio`. O marcador # representa cada caractere do valor. Máscaras sem marcador preservam o valor integral. A entrada mascarada é armazenada pura e o padrão é aplicado em leitura. Valores especiais como ISENTO são preservados quando não se encaixam na máscara.
 - A vigência é semiaberta por contratante, Cliente e tipo. Correção mantém a identidade e o período. A substituição encerra o documento anterior no início do novo quando o fim é aberto ou posterior. Se as datas forem adjacentes, conserva o instante de encerramento. Um fim anterior ao início do sucessor impede a substituição. O teste de `backend/tests/Cliente/DocumentoClienteTest.php` cobre essas regras.
 - Os 24 testes de documentos passaram após a revisão. A parte portátil de Cliente teve 35 testes aprovados, o core teve 20 e a infraestrutura da suíte teve 1. O PHP não apontou erros de sintaxe. A execução #11 do GitHub Actions validou a Task 3 no PostgreSQL 17, concluiu a suíte cumulativa e publicou os relatórios JUnit sem falhas. [GitHub Actions #11](https://github.com/sursum-git/portal-dart/actions/runs/46642473182) A validação humana permanece pendente.
+- A Task 4 habilitou `intl` na imagem PHP e adicionou normalização Unicode de localidades sem alterar o nome oficial. Correspondência por código externo tem precedência; nome inequívoco encontra o ID e múltiplos candidatos retornam `ambiguo` sem escolher automaticamente.
+- Endereço aceita sem número, CEP genérico e múltiplos tipos; a troca de padrão preserva os demais vínculos. Correção mantém identidade e período, enquanto substituição encerra o anterior e abre outro registro. Os dez testes novos passaram; a parte portátil acumulada teve 45/45, o core 20/20 e a infraestrutura 1/1. A validação cumulativa com PostgreSQL 17 e a reconstrução da imagem permanecem pendentes no GitHub Actions.
 
 ## Próximo passo
 
-Implementar localidades e endereços na Task 4 do Bloco A.
+Publicar e validar a Task 4 no GitHub Actions; depois implementar contatos, finalidades e aplicativos na Task 5 do Bloco A.
