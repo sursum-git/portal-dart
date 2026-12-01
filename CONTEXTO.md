@@ -17,7 +17,7 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Suíte cumulativa | Validada no GitHub Actions. 57 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #5](https://github.com/sursum-git/portal-dart/actions/runs/46557336366) |
 | Tema visual | Publicação, troca automática e reversão validadas | `docs/validacoes/fase-0.md` |
 | Fase 8 | Aberta; desenho e planos técnicos de Cliente concluídos | `docs/validacoes/fase-8.md` |
-| Código comercial da fase 8 | Tasks 1 a 4 implementadas e validadas no PostgreSQL 17 pelo GitHub Actions | `backend/migrations/009_criar_cliente.sql`, `backend/src/Comercial/Cliente/Dominio` e [GitHub Actions #14](https://github.com/sursum-git/portal-dart/actions/runs/46646512967) |
+| Código comercial da fase 8 | Tasks 1 a 5 implementadas e validadas no PostgreSQL 17 pelo GitHub Actions | `backend/migrations/009_criar_cliente.sql`, `backend/src/Comercial/Cliente/Dominio` e [GitHub Actions #18](https://github.com/sursum-git/portal-dart/actions/runs/46657342628) |
 | Git local | Commit-base `9d74618`; branch isolada `feature/cliente-fase-8` | `work/portal-dart-source/.worktrees/cliente-fase-8` |
 | GitHub público | Base inicial publicada na branch `main`; README automático substituído pelo README do projeto | `https://github.com/sursum-git/portal-dart` |
 
@@ -112,6 +112,10 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - `backend/tests/Cliente/EnderecoClienteTest.php` cobre REG-CLI-015 a REG-CLI-020. Os 18 testes passaram com ICU 75.1 e no caminho portátil. Passaram também 53 testes portáteis de Cliente, 20 do core, 1 da infraestrutura da suíte e 27 do PHPUnit (65 asserções). O Dockerfile inclui ICU e a extensão `intl`. A execução #14 do GitHub Actions reconstruiu a imagem, validou a Task 4 no PostgreSQL 17, publicou os XML JUnit e terminou sem falhas. [GitHub Actions #14](https://github.com/sursum-git/portal-dart/actions/runs/46646512967) A validação humana permanece pendente.
 - Durante a publicação houve implementação concorrente da Task 4 por outro chat. O commit concorrente foi preservado no histórico e a versão com 18 cenários, revisão independente e regressão 79/79 foi reconciliada por cima, sem reescrever a branch.
 
+- A Task 5 adicionou `ContatoCliente`, `TipoContato`, `AplicativoComunicacao` e `ServicoContatosCliente`. Cada registro guarda um único meio e valor, aceita várias finalidades e aplicativos simultâneos e preserva vínculos com catálogos inativados para o histórico.
+- A seleção de destinatários retorna todos os contatos vigentes da finalidade ou exige exatamente um principal quando a integração aceita somente um. A troca de principal preserva outras finalidades e aplicativos. Correção mantém identidade e vigência; substituição encerra o registro anterior e exige continuidade, novo UUID e o mesmo contratante/Cliente.
+- O ciclo da Task 5 foi confirmado no GitHub Actions: o teste inicial falhou pela ausência das classes e a implementação concluiu a execução #18 com 93 testes da regressão PHP sem falhas e relatório JUnit com 129 aprovados, zero ignorados e zero falhas. [GitHub Actions #18](https://github.com/sursum-git/portal-dart/actions/runs/46657342628) A validação humana permanece pendente.
+
 ## Próximo passo
 
-Implementar contatos, finalidades e aplicativos na Task 5 do Bloco A.
+Implementar persistência, autorização e auditoria do agregado Cliente na Task 6 do Bloco A.
