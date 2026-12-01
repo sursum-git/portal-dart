@@ -66,6 +66,8 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - Workers persistentes para filas/outbox.
 - Provedor real de IA generativa.
 - Contratos e credenciais reais do ERP e do provedor de dados da Receita Federal.
+- Revisão final da Task 2: tornar `Cliente::completarDados` atômico e ampliar testes de UUID inválido para contratante/unidade.
+- Revisão final da Task 4: tratar espaços Unicode (como U+00A0/U+2009) no campo número como vazio.
 
 ## Última mudança
 
