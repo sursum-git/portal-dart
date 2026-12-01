@@ -46,6 +46,16 @@ final readonly class ClienteUnidade
         return $this->unidadeId;
     }
 
+    public function codigoErpExcecao(): ?string
+    {
+        return $this->codigoErpExcecao;
+    }
+
+    public function situacaoExcecao(): ?SituacaoCliente
+    {
+        return $this->situacaoExcecao;
+    }
+
     public function codigoErpEfetivo(?string $codigoPadrao): ?string
     {
         return $this->codigoErpExcecao ?? $codigoPadrao;
