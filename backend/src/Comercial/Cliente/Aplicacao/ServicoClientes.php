@@ -405,7 +405,8 @@ final class ServicoClientes
         $momento ??= new DateTimeImmutable();
         return $this->modificar($contexto, $clienteId, $unidadeId, $versaoEsperada, 'alterar', $metadados,
             static function (Cliente $cliente) use ($contatoId, $tipoId, $momento): void {
-                $contatos = (new ServicoContatosCliente())->definirPrincipal($cliente->contatos(), $contatoId, $tipoId, $momento);
+                $escolhido = $cliente->contato($contatoId);
+                $contatos = (new ServicoContatosCliente())->definirPrincipal($cliente->contatos(), $escolhido->id, $tipoId, $momento);
                 foreach ($contatos as $contato) {
                     $cliente->atualizarContato($contato);
                 }

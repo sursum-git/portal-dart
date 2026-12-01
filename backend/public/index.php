@@ -41,15 +41,7 @@ if ($caminho === '/api/clientes' || str_starts_with($caminho, '/api/clientes/'))
                     if (!$objeto instanceof \stdClass) {
                         throw new \JsonException();
                     }
-                    $corpo = get_object_vars($objeto);
-                    // Uma lista JSON e um objeto vazio têm tipos distintos na entrada.
-                    // Somente os objetos que são itens das listas viram mapas de campos.
-                    foreach ($corpo as $campo => $valor) {
-                        if (is_array($valor)) {
-                            $corpo[$campo] = array_map(static fn (mixed $item): mixed =>
-                                $item instanceof \stdClass ? get_object_vars($item) : $item, $valor);
-                        }
-                    }
+                    $corpo = $objeto;
                 }
                 $pdo = new \PDO(
                     sprintf(

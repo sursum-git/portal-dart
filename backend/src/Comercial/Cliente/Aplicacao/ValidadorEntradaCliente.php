@@ -20,6 +20,9 @@ final class ValidadorEntradaCliente
         if (($dados['semNumero'] ?? false) === true && isset($dados['numero'])) {
             throw new InvalidArgumentException('Endereço sem número não pode informar número.');
         }
+        if (is_string($dados['numero'] ?? null) && trim($dados['numero']) === '') {
+            throw new InvalidArgumentException('Use nulo para um endereço sem número.');
+        }
         foreach (['latitude', 'longitude'] as $campo) {
             if (isset($dados[$campo]) && !is_int($dados[$campo]) && !is_float($dados[$campo])) {
                 throw new InvalidArgumentException("{$campo} deve ser um número JSON.");

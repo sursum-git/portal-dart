@@ -342,13 +342,12 @@ paths:
         '409': {$ref: '#/components/responses/erroConflito'}
         '500': {$ref: '#/components/responses/erroInterno'}
         '503': {$ref: '#/components/responses/erroIndisponivel'}
-  /api/clientes/{id}/{colecao}/{registroId}:
+  /api/clientes/{id}/documentos/{registroId}:
     parameters:
       - {$ref: '#/components/parameters/ClienteId'}
-      - {$ref: '#/components/parameters/ColecaoRegistro'}
       - {$ref: '#/components/parameters/RegistroId'}
     patch:
-      operationId: corrigirRegistroCliente
+      operationId: corrigirDocumentoCliente
       summary: Corrige um registro preservando identidade e vigência
       parameters:
         - {$ref: '#/components/parameters/ChaveIdempotencia'}
@@ -356,17 +355,9 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/MutacaoRegistroCliente'}
+            schema: {$ref: '#/components/schemas/CorrecaoDocumentoCliente'}
       responses:
-        '200':
-          headers:
-            X-Correlacao: {$ref: '#/components/headers/Correlacao'}
-            X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
-          description: Agregado corrigido
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Cliente'}
+        '200': {$ref: '#/components/responses/clienteCorrigido'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
@@ -376,13 +367,12 @@ paths:
         '405': {$ref: '#/components/responses/erroMetodo'}
         '500': {$ref: '#/components/responses/erroInterno'}
         '503': {$ref: '#/components/responses/erroIndisponivel'}
-  /api/clientes/{id}/{colecao}/{registroId}/substituicoes:
+  /api/clientes/{id}/documentos/{registroId}/substituicoes:
     parameters:
       - {$ref: '#/components/parameters/ClienteId'}
-      - {$ref: '#/components/parameters/ColecaoRegistro'}
       - {$ref: '#/components/parameters/RegistroId'}
     post:
-      operationId: substituirRegistroCliente
+      operationId: substituirDocumentoCliente
       summary: Encerra o registro anterior e cria seu sucessor
       parameters:
         - {$ref: '#/components/parameters/ChaveIdempotencia'}
@@ -390,17 +380,109 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/SubstituicaoRegistroCliente'}
+            schema: {$ref: '#/components/schemas/SubstituicaoDocumentoCliente'}
       responses:
-        '201':
-          headers:
-            X-Correlacao: {$ref: '#/components/headers/Correlacao'}
-            X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
-          description: Agregado com o sucessor criado
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Cliente'}
+        '201': {$ref: '#/components/responses/clienteSubstituido'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '422': {$ref: '#/components/responses/erroValidacao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
+  /api/clientes/{id}/enderecos/{registroId}:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+      - {$ref: '#/components/parameters/RegistroId'}
+    patch:
+      operationId: corrigirEnderecoCliente
+      summary: Corrige um registro preservando identidade e vigência
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CorrecaoEnderecoCliente'}
+      responses:
+        '200': {$ref: '#/components/responses/clienteCorrigido'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '422': {$ref: '#/components/responses/erroValidacao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
+  /api/clientes/{id}/enderecos/{registroId}/substituicoes:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+      - {$ref: '#/components/parameters/RegistroId'}
+    post:
+      operationId: substituirEnderecoCliente
+      summary: Encerra o registro anterior e cria seu sucessor
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubstituicaoEnderecoCliente'}
+      responses:
+        '201': {$ref: '#/components/responses/clienteSubstituido'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '422': {$ref: '#/components/responses/erroValidacao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
+  /api/clientes/{id}/contatos/{registroId}:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+      - {$ref: '#/components/parameters/RegistroId'}
+    patch:
+      operationId: corrigirContatoCliente
+      summary: Corrige um registro preservando identidade e vigência
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CorrecaoContatoCliente'}
+      responses:
+        '200': {$ref: '#/components/responses/clienteCorrigido'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '422': {$ref: '#/components/responses/erroValidacao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
+  /api/clientes/{id}/contatos/{registroId}/substituicoes:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+      - {$ref: '#/components/parameters/RegistroId'}
+    post:
+      operationId: substituirContatoCliente
+      summary: Encerra o registro anterior e cria seu sucessor
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubstituicaoContatoCliente'}
+      responses:
+        '201': {$ref: '#/components/responses/clienteSubstituido'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
@@ -766,13 +848,6 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
-    ColecaoRegistro:
-      name: colecao
-      in: path
-      required: true
-      schema:
-        type: string
-        enum: [documentos, enderecos, contatos]
     ClienteId:
       name: id
       in: path
@@ -780,6 +855,24 @@ components:
       description: Identificador interno do Cliente
       schema: {type: string, format: uuid}
   responses:
+    clienteCorrigido:
+      headers:
+        X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+        X-Versao: {$ref: '#/components/headers/Versao'}
+        X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
+      description: Agregado corrigido
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Cliente'}
+    clienteSubstituido:
+      headers:
+        X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+        X-Versao: {$ref: '#/components/headers/Versao'}
+        X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
+      description: Agregado com o sucessor criado
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Cliente'}
     erroRequisicao:
       description: Requisição inválida
       headers:
@@ -1039,7 +1132,7 @@ components:
         bairroId: {type: [string, 'null'], format: uuid}
         cep: {type: [string, 'null'], maxLength: 20}
         logradouro: {type: string, minLength: 1, maxLength: 255}
-        numero: {type: [string, 'null'], maxLength: 32}
+        numero: {type: [string, 'null'], maxLength: 32, pattern: '\S'}
         complemento: {type: [string, 'null'], maxLength: 255}
         semNumero: {type: boolean}
         cepGenerico: {type: boolean}
@@ -1075,7 +1168,7 @@ components:
         bairroId: {type: [string, 'null'], format: uuid}
         cep: {type: [string, 'null'], maxLength: 20}
         logradouro: {type: string, minLength: 1, maxLength: 255}
-        numero: {type: [string, 'null'], maxLength: 32}
+        numero: {type: [string, 'null'], maxLength: 32, pattern: '\S'}
         complemento: {type: [string, 'null'], maxLength: 255}
         semNumero: {type: boolean}
         cepGenerico: {type: boolean}
@@ -1135,33 +1228,87 @@ components:
         aplicativosComunicacaoIds:
           type: array
           items: {type: string, format: uuid}
-    SubstituicaoRegistroCliente:
-      description: O sucessor abre nova vigência. Documento herda o tipo e contato pode herdar as finalidades.
+    CorrecaoDocumentoCliente:
+      type: object
+      required: [versao, unidadeId]
+      minProperties: 3
+      additionalProperties: false
+      properties:
+        versao: {type: integer, format: int64, minimum: 1}
+        unidadeId: {type: string, format: uuid}
+        valor: {type: string, minLength: 1, maxLength: 255}
+    SubstituicaoDocumentoCliente:
+      type: object
+      description: O sucessor herda o tipo do documento vigente quando o tipo é omitido.
+      additionalProperties: false
+      required: [versao, unidadeId, valor, inicioEm]
+      properties:
+        id: {type: string, format: uuid}
+        origem: {type: string, minLength: 1}
+        versao: {type: integer, format: int64, minimum: 1}
+        unidadeId: {type: string, format: uuid}
+        tipoDocumentoId: {type: string, format: uuid}
+        valor: {type: string, minLength: 1, maxLength: 255}
+        inicioEm: {type: string, format: date-time}
+        fimEm: {type: [string, 'null'], format: date-time}
+    CorrecaoEnderecoCliente:
+      type: object
+      required: [versao, unidadeId]
+      minProperties: 3
+      additionalProperties: false
+      description: Os campos omitidos conservam o valor vigente. O servidor valida o endereço resultante completo.
       allOf:
-        - {$ref: '#/components/schemas/MutacaoRegistroCliente'}
+        - if: {required: [cidadeId], properties: {cidadeId: {type: string}}}
+          then: {properties: {estadoId: {type: string}}}
+        - if: {required: [bairroId], properties: {bairroId: {type: string}}}
+          then: {properties: {cidadeId: {type: string}}}
+        - if: {required: [semNumero], properties: {semNumero: {const: true}}}
+          then: {properties: {numero: {type: 'null'}}}
+        - if: {required: [semNumero], properties: {semNumero: {const: false}}}
+          then: {properties: {numero: {type: string, minLength: 1}}}
+      properties:
+        versao: {type: integer, format: int64, minimum: 1}
+        unidadeId: {type: string, format: uuid}
+        paisId: {type: string, format: uuid}
+        estadoId: {type: [string, 'null'], format: uuid}
+        cidadeId: {type: [string, 'null'], format: uuid}
+        bairroId: {type: [string, 'null'], format: uuid}
+        cep: {type: [string, 'null'], maxLength: 20}
+        logradouro: {type: string, minLength: 1, maxLength: 255}
+        numero: {type: [string, 'null'], maxLength: 32, pattern: '\S'}
+        complemento: {type: [string, 'null'], maxLength: 255}
+        semNumero: {type: boolean}
+        cepGenerico: {type: boolean}
+        latitude: {type: [number, 'null'], minimum: -90, maximum: 90}
+        longitude: {type: [number, 'null'], minimum: -180, maximum: 180}
+        origem: {type: string, minLength: 1}
+    SubstituicaoEnderecoCliente:
+      allOf:
+        - {$ref: '#/components/schemas/InclusaoEnderecoCliente'}
         - type: object
           required: [inicioEm]
           properties:
             inicioEm: {type: string, format: date-time}
-          anyOf:
-            - type: object
-              required: [valor]
-              properties:
-                valor: {type: string, minLength: 1}
-            - type: object
-              required: [paisId, logradouro]
-              properties:
-                paisId: {type: string, format: uuid}
-                logradouro: {type: string, minLength: 1}
-    MutacaoRegistroCliente:
+      unevaluatedProperties: false
+    CorrecaoContatoCliente:
       type: object
-      minProperties: 3
-      description: A correção recebe pelo menos um campo mutável da coleção selecionada.
       required: [versao, unidadeId]
+      minProperties: 3
+      additionalProperties: false
       properties:
         versao: {type: integer, format: int64, minimum: 1}
         unidadeId: {type: string, format: uuid}
-      additionalProperties: true
+        meio: {type: string, minLength: 1, maxLength: 80}
+        valor: {type: string, minLength: 1, maxLength: 255}
+        origem: {type: string, minLength: 1}
+    SubstituicaoContatoCliente:
+      allOf:
+        - {$ref: '#/components/schemas/InclusaoContatoCliente'}
+        - type: object
+          required: [inicioEm]
+          properties:
+            inicioEm: {type: string, format: date-time}
+      unevaluatedProperties: false
     ItemCatalogoCliente:
       type: object
       required: [id, nome, versao]

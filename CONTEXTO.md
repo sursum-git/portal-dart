@@ -168,6 +168,18 @@ Na [execução #72](https://github.com/sursum-git/portal-dart/actions/runs/46705
 
 O commit `4f2d9e8` passou na [execução GREEN #74](https://github.com/sursum-git/portal-dart/actions/runs/46707966066) com **209/209 JUnit**, zero falhas e zero ignorados. Foram 163 testes PHP próprios, 27 PHPUnit com 69 asserções, quatro análises Flutter/Dart e cinco contratos OpenAPI. O smoke autenticado validou instâncias reais de criação, PATCH, conflito, JSON malformado, filhos e catálogo com os esquemas das operações, recuperou a resposta original após reenvios de PATCH e de inclusão de contato e rejeitou a troca de lista por objeto. [Relatórios JUnit](https://github.com/sursum-git/portal-dart/actions/runs/46707966066/artifacts/15520402595)
 
+### Revisão da API de Cliente — Task 7, rodada 2
+
+A rodada partiu de `f201e6b`, com 209/209 na [execução #75](https://github.com/sursum-git/portal-dart/actions/runs/46709148622). No commit de testes `8cfec56`, a [execução RED #76](https://github.com/sursum-git/portal-dart/actions/runs/46711657451) registrou 170 testes próprios, 163 aprovados e sete falhas. A concorrência com a mesma chave já devolveu 409 enquanto a primeira transação estava aberta, recuperou a resposta original após o commit e confirmou um cadastro, uma auditoria e um recibo. As falhas foram contrato genérico, configuração de exemplo, ordem de objetos internos, 422 na preferência de contato ausente, 500 no número não finito, número em branco aceito na correção e duas consultas de conflitos para uma página com dois Clientes.
+
+O contrato agora define correção e substituição separadas para documentos, endereços e contatos. Na correção de endereço, o servidor combina os campos recebidos com os vigentes e valida o resultado. A listagem consulta conflitos abertos de toda a página uma vez, no contratante e na unidade da consulta. O hash usa a árvore JSON antes da conversão para os modelos PHP. Objetos têm suas chaves ordenadas em todos os níveis e listas conservam a ordem. Objetos e listas vazios, números, textos, booleanos e nulos mantêm seus tipos. Números fora da faixa representável recebem erro de entrada.
+
+#### Retenção dos recibos de escrita
+
+A tabela `idempotencia_http_cliente` cresce com cada escrita distinta confirmada. Reenvios reutilizam a linha original. Cada linha guarda os cabeçalhos e o corpo da resposta, que podem incluir dados cadastrais. A operação deve acompanhar a quantidade por contratante, o recibo mais antigo e o espaço total, incluindo índices e armazenamento de valores grandes. O PostgreSQL informa esse espaço com `pg_total_relation_size('idempotencia_http_cliente')`.
+
+A aplicação conserva os recibos sem vencimento automático. Antes de um expurgo, o responsável pelo contratante precisa identificar o conjunto de operações já encerradas em todos os consumidores, inclusive dispositivos offline, e definir o destino das evidências conforme sua política de retenção. Enquanto houver possibilidade de reenvio, preserve o recibo. Apagar uma linha perde a reprodução do status, corpo e correlação originais. Uma criação reenviada sem UUID explícito pode gerar outro Cliente. A exclusão definitiva do usuário ou da unidade também remove os recibos do respectivo escopo pelas chaves estrangeiras da migração 014.
+
 ## Próximo passo
 
 Implementar inbox idempotente, combinação e conflito por campo na Task 3 do Bloco B; a validação humana visual do Bloco A continua pendente.

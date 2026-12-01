@@ -16,7 +16,7 @@ final readonly class IdempotenciaHttpCliente
     public function __construct(private PDO $banco, private ServicoClientes $servico) {}
 
     public function executar(ContextoAcesso $contexto, string $unidade, string $operacao, ?string $chave,
-        array $corpo, string $correlacao, Closure $escrever): RespostaCliente
+        array|\stdClass $corpo, string $correlacao, Closure $escrever): RespostaCliente
     {
         if (!in_array($unidade, $contexto->unidades, true)) {
             throw new AcessoNegado('Operação não autorizada.');
@@ -84,13 +84,18 @@ final readonly class IdempotenciaHttpCliente
 
     private static function ordenar(mixed $valor): mixed
     {
-        if (!is_array($valor)) {
-            return $valor;
+        if ($valor instanceof \stdClass || (is_array($valor) && !array_is_list($valor))) {
+            $campos = (array) $valor;
+            ksort($campos, SORT_STRING);
+            return (object) array_map(self::ordenar(...), $campos);
         }
-        if (!array_is_list($valor)) {
-            ksort($valor, SORT_STRING);
+        if (is_array($valor)) {
+            return array_map(self::ordenar(...), $valor);
         }
-        return array_map(self::ordenar(...), $valor);
+        if (is_float($valor) && !is_finite($valor)) {
+            throw new InvalidArgumentException('Número fora da faixa representável.');
+        }
+        return $valor;
     }
 
     private static function json(mixed $valor): string

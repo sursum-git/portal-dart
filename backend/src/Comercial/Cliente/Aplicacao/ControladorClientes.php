@@ -36,6 +36,13 @@ use Throwable;
 
 final class ControladorClientes
 {
+    private const array CAMPOS_CORRECAO = [
+        'documentos' => ['valor'],
+        'enderecos' => ['paisId', 'estadoId', 'cidadeId', 'bairroId', 'cep', 'logradouro', 'numero',
+            'complemento', 'semNumero', 'cepGenerico', 'latitude', 'longitude', 'origem'],
+        'contatos' => ['meio', 'valor', 'origem'],
+    ];
+
     /** @var Closure(): string */
     private Closure $gerarUuid;
     /** @var Closure(): DateTimeImmutable */
@@ -56,26 +63,37 @@ final class ControladorClientes
     /**
      * @param array<string, string|string[]> $cabecalhos
      * @param array<string, mixed> $consulta
-     * @param array<string, mixed> $corpo
+     * @param array<string, mixed>|\stdClass $corpo Árvore JSON recebida ou mapa do chamador interno.
      */
     public function rotear(
         string $metodo,
         string $caminho,
         array $cabecalhos,
         array $consulta,
-        array $corpo,
+        array|\stdClass $corpo,
         string $correlacao,
     ): RespostaCliente {
         $metodo = strtoupper($metodo);
         $caminho = '/' . trim($caminho, '/');
 
+        $cargaOriginal = $corpo;
+        if ($corpo instanceof \stdClass) {
+            $corpo = get_object_vars($corpo);
+            // Os construtores recebem mapas de campos; o hash usa a árvore original.
+            foreach (['tipos', 'finalidades'] as $campo) {
+                if (is_array($corpo[$campo] ?? null)) {
+                    $corpo[$campo] = array_map(static fn (mixed $item): mixed =>
+                        $item instanceof \stdClass ? get_object_vars($item) : $item, $corpo[$campo]);
+                }
+            }
+        }
         try {
-            $escrever = function (Closure $acao) use ($cabecalhos, $corpo, $metodo, $caminho, $correlacao): RespostaCliente {
+            $escrever = function (Closure $acao) use ($cabecalhos, $corpo, $cargaOriginal, $metodo, $caminho, $correlacao): RespostaCliente {
                 $contexto = $this->extrator->extrair($cabecalhos);
                 $unidade = $this->unidade($corpo);
                 return (new IdempotenciaHttpCliente($this->pdo, $this->servico))->executar(
                     $contexto, $unidade, $metodo . ' ' . strtolower($caminho),
-                    $this->cabecalho($cabecalhos, 'Idempotency-Key'), $corpo, $correlacao,
+                    $this->cabecalho($cabecalhos, 'Idempotency-Key'), $cargaOriginal, $correlacao,
                     static function () use ($corpo, $acao): RespostaCliente {
                         ValidadorEntradaCliente::corpo($corpo);
                         return $acao();
@@ -199,8 +217,9 @@ final class ControladorClientes
             new FiltroClientes($contexto->contratanteId, $texto, $situacaoId, $limite, $deslocamento),
         );
 
+        $conflitos = $this->clientesComConflito($clientes, $unidadeId);
         return RespostaCliente::sucesso(200, [
-            'itens' => array_map(fn (Cliente $cliente): array => $this->serializar($cliente, $unidadeId), $clientes),
+            'itens' => array_map(fn (Cliente $cliente): array => $this->serializar($cliente, $unidadeId, $conflitos), $clientes),
             'limite' => $limite,
             'deslocamento' => $deslocamento,
         ], $correlacao);
@@ -360,12 +379,7 @@ final class ControladorClientes
         $versao = $this->inteiro($corpo['versao'] ?? null, 'versao');
         $meta = $this->metadados($cabecalhos, $correlacao);
         $dados = array_diff_key($corpo, array_flip(['unidadeId', 'versao']));
-        $permitidos = match ($colecao) {
-            'documentos' => ['valor'],
-            'enderecos' => ['paisId', 'estadoId', 'cidadeId', 'bairroId', 'cep', 'logradouro', 'numero',
-                'complemento', 'semNumero', 'cepGenerico', 'latitude', 'longitude', 'origem'],
-            'contatos' => ['meio', 'valor', 'origem'],
-        };
+        $permitidos = self::CAMPOS_CORRECAO[$colecao];
         if ($dados === [] || array_diff(array_keys($dados), $permitidos) !== []) {
             throw new InvalidArgumentException('Campos inválidos para a correção do registro.');
         }
@@ -395,6 +409,15 @@ final class ControladorClientes
         $unidade = $this->unidade($corpo);
         $versao = $this->inteiro($corpo['versao'] ?? null, 'versao');
         $meta = $this->metadados($cabecalhos, $correlacao);
+        $extras = match ($colecao) {
+            'documentos' => ['tipoDocumentoId', 'origem'],
+            'enderecos' => ['tipos'],
+            'contatos' => ['finalidades', 'aplicativosComunicacaoIds'],
+        };
+        $permitidos = [...self::CAMPOS_CORRECAO[$colecao], ...$extras, 'id', 'inicioEm', 'fimEm', 'versao', 'unidadeId'];
+        if (array_diff(array_keys($corpo), $permitidos) !== []) {
+            throw new InvalidArgumentException('Campos inválidos para a substituição do registro.');
+        }
         $this->texto($corpo, 'inicioEm');
         if ($colecao === 'documentos') {
             if (!array_key_exists('tipoDocumentoId', $corpo)) {
@@ -823,15 +846,16 @@ final class ControladorClientes
     }
 
     /** @return array<string, mixed> */
-    private function serializar(Cliente $cliente, string $unidade): array
+    private function serializar(Cliente $cliente, string $unidade, ?array $conflitos = null): array
     {
+        $conflitos ??= $this->clientesComConflito([$cliente], $unidade);
         return [
             'id' => $cliente->id(),
             'nomeAbreviado' => $cliente->nomeAbreviado(),
             'razaoSocial' => $cliente->razaoSocial(),
             'codigoErpPadrao' => $cliente->codigoErpPadrao(),
             'situacaoPadraoId' => $cliente->situacao()->id(),
-            'situacaoIntegracao' => $this->situacaoIntegracao($cliente, $unidade),
+            'situacaoIntegracao' => isset($conflitos[$cliente->id()]) ? 'conflito' : 'pendente',
             'versao' => $cliente->versao(),
             'unidades' => $this->unidadesSelecionadas($cliente, $unidade),
             'documentos' => array_map(fn (DocumentoCliente $item): array => $this->serializarDocumento($item), $cliente->documentos()),
@@ -851,13 +875,18 @@ final class ControladorClientes
         return [];
     }
 
-    private function situacaoIntegracao(Cliente $cliente, string $unidade): string
+    /** @param list<Cliente> $clientes Página de um único contratante. @return array<string, true> */
+    private function clientesComConflito(array $clientes, string $unidade): array
     {
-        $consulta = $this->pdo->prepare("SELECT EXISTS (SELECT 1 FROM conflito_sincronizacao_cliente
-            WHERE contratante_id = ? AND cliente_id = ? AND unidade_id = ? AND situacao = 'aberto')");
-        $consulta->execute([$cliente->contratanteId(), $cliente->id(), $unidade]);
-        // Ainda não existe confirmação ERP da versão completa do agregado.
-        return $consulta->fetchColumn() ? 'conflito' : 'pendente';
+        if ($clientes === []) {
+            return [];
+        }
+        $ids = array_map(static fn (Cliente $cliente): string => $cliente->id(), $clientes);
+        $parametros = implode(', ', array_fill(0, count($ids), '?'));
+        $consulta = $this->pdo->prepare("SELECT DISTINCT cliente_id FROM conflito_sincronizacao_cliente
+            WHERE contratante_id = ? AND unidade_id = ? AND situacao = 'aberto' AND cliente_id IN ($parametros)");
+        $consulta->execute([$clientes[0]->contratanteId(), $unidade, ...$ids]);
+        return array_fill_keys($consulta->fetchAll(PDO::FETCH_COLUMN), true);
     }
 
     private function serializarUnidade(ClienteUnidade $unidade): array
