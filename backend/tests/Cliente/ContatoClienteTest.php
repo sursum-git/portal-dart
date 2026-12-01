@@ -67,7 +67,7 @@ return static function (SuiteCore $suite): void {
         igual(true, $registro->possuiTipo($fiscal->id));
         igual(true, $registro->possuiTipo($comercial->id));
         igual(true, $registro->possuiTipo($financeiro->id));
-        igual(1, count(array_unique(array_map(static fn (array $vinculo): string => $vinculo['tipo']->id, $registro->tipos))));
+        igual(3, count(array_unique(array_map(static fn (array $vinculo): string => $vinculo['tipo']->id, $registro->tipos))));
     });
 
     $suite->adicionar('REG-CLI-022: vários aplicativos não duplicam o contato', static function () use ($contato, $email, $whatsapp): void {
@@ -172,7 +172,7 @@ return static function (SuiteCore $suite): void {
         $fiscalContato = $contato(['tipos' => [$associar($fiscal)]]);
         $comercialContato = $contato(['id' => $uuid(4), 'tipos' => [$associar($comercial)]]);
         $clienteAlheio = $contato(['id' => $uuid(5), 'clienteId' => $uuid(90)]);
-        $contratanteAlheio = $contato(['id' => $uuid(6), 'contratanteId' => $uuid(91), 'tipos' => []]);
+        $contratanteAlheio = $contato(['id' => $uuid(6), 'contratanteId' => $uuid(91), 'tipos' => [], 'aplicativos' => []]);
         $servico = new ServicoContatosCliente();
 
         lanca(InvalidArgumentException::class, static fn () => $servico->definirPrincipal([$fiscalContato, $comercialContato], $comercialContato->id, $fiscal->id));
