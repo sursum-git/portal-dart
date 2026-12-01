@@ -262,4 +262,101 @@ return static function (SuiteCore $suite): void {
         });
     });
 
+
+    $suite->adicionar('Tipos de endereço, troca de padrão e snapshots sobrevivem à recarga', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            [$servico, $cliente, $meta] = cenarioServicoCliente($banco, $ids);
+            $perfil = perfilPersistenciaCliente($ids, ['alterar', 'consultar']);
+            $entrega = uuidPersistenciaCliente($banco);
+            $fiscal = uuidPersistenciaCliente($banco);
+            foreach ([$entrega => 'Entrega', $fiscal => 'Fiscal'] as $id => $nome) {
+                inserirPersistenciaCliente($banco, 'tipo_endereco', ['id' => $id, 'contratante_id' => $ids['contratante'], 'codigo' => $nome, 'nome' => $nome]);
+            }
+            $um = uuidPersistenciaCliente($banco);
+            $dois = uuidPersistenciaCliente($banco);
+            $inicio = new DateTimeImmutable('2026-02-01T00:00:00Z');
+            $tipos = [['tipoId' => $entrega, 'padrao' => true], ['tipoId' => $fiscal, 'padrao' => true]];
+            $primeiro = enderecoPersistenciaCliente($ids, $cliente, $um, $inicio, 'Praça Um')->corrigir(['tipos' => $tipos]);
+            $segundo = enderecoPersistenciaCliente($ids, $cliente, $dois, $inicio, 'Praça Dois')->corrigir([
+                'tipos' => [['tipoId' => $entrega, 'padrao' => false]],
+            ]);
+            $servico->adicionarEndereco($perfil, $cliente, $ids['unidade'], 1, $primeiro, $meta);
+            $servico->adicionarEndereco($perfil, $cliente, $ids['unidade'], 2, $segundo, $meta);
+            $servico->definirEnderecoPadrao($perfil, $cliente, $ids['unidade'], 3, $dois, $entrega, $meta);
+            $carregado = array_column($servico->consultar($perfil, $cliente, $ids['unidade'])->enderecos(), null, 'id');
+            igual(true, array_column($carregado[$um]->tipos, 'padrao', 'tipoId')[$fiscal]);
+            igual(false, array_column($carregado[$um]->tipos, 'padrao', 'tipoId')[$entrega]);
+            igual(true, array_column($carregado[$dois]->tipos, 'padrao', 'tipoId')[$entrega]);
+            $hist = historicoPersistenciaCliente($banco, $cliente);
+            igual(4, count($hist));
+            foreach (['antes' => true, 'depois' => false] as $lado => $esperado) {
+                $enderecos = array_column($hist[3][$lado]['enderecos'], null, 'id');
+                igual($esperado, array_column($enderecos[$um]['tipos'], 'padrao', 'tipoId')[$entrega]);
+                igual(!$esperado, array_column($enderecos[$dois]['tipos'], 'padrao', 'tipoId')[$entrega]);
+            }
+        });
+    });
+
+    $suite->adicionar('Vigências subsegundo sobrevivem à gravação e à edição de outro campo', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $banco->exec("SET LOCAL TIME ZONE 'Asia/Kolkata'");
+            $ids = prepararPersistenciaCliente($banco);
+            [$servico, $cliente, $meta] = cenarioServicoCliente($banco, $ids);
+            $perfil = perfilPersistenciaCliente($ids, ['alterar', 'consultar']);
+            $inicio = new DateTimeImmutable('2026-03-01T15:20:30.123456-03:00');
+            $fim = $inicio->modify('+7 microseconds');
+            $tipo = TipoDocumento::criar($ids['tipo_documento'], $ids['contratante'], 'cnpj', 'CNPJ');
+            $documento = DocumentoCliente::criar(uuidPersistenciaCliente($banco), $ids['contratante'], $cliente, $tipo, '123', $inicio, $fim, 'portal');
+            $endereco = enderecoPersistenciaCliente($ids, $cliente, uuidPersistenciaCliente($banco), $inicio, 'Rua')->encerrarEm($fim);
+            $contato = new ContatoCliente(uuidPersistenciaCliente($banco), $ids['contratante'], $cliente, 'email', 'a@b.test', $inicio, $fim, 'portal');
+            $servico->adicionarDocumento($perfil, $cliente, $ids['unidade'], 1, $documento, $meta);
+            $servico->adicionarEndereco($perfil, $cliente, $ids['unidade'], 2, $endereco, $meta);
+            $servico->adicionarContato($perfil, $cliente, $ids['unidade'], 3, $contato, $meta);
+            $servico->alterar($perfil, $cliente, $ids['unidade'], 4, ['codigoErpPadrao' => 'ERP'], $meta);
+            $obtido = $servico->consultar($perfil, $cliente, $ids['unidade']);
+            foreach ([[$obtido->documentos()[0]->inicioEm(), $obtido->documentos()[0]->fimEm()],
+                      [$obtido->enderecos()[0]->inicioEm, $obtido->enderecos()[0]->fimEm],
+                      [$obtido->contatos()[0]->inicioEm, $obtido->contatos()[0]->fimEm]] as [$de, $ate]) {
+                igual($inicio->format('U.u'), $de->format('U.u'));
+                igual($fim->format('U.u'), $ate->format('U.u'));
+            }
+            $hist = historicoPersistenciaCliente($banco, $cliente);
+            foreach (['antes', 'depois'] as $lado) {
+                foreach (['documentos','enderecos','contatos'] as $colecao) {
+                    $registro = $hist[4][$lado][$colecao][0];
+                    foreach (['inicioEm' => $inicio, 'fimEm' => $fim] as $chave => $data) {
+                        verdadeiro(preg_match('/\.\d{6}(?:Z|[+-]\d{2}:\d{2})$/D', $registro[$chave]) === 1);
+                        igual($data->format('U.u'), (new DateTimeImmutable($registro[$chave]))->format('U.u'));
+                    }
+                }
+            }
+        });
+    });
+
+    $suite->adicionar('Leitura intercalada com commit retorna raiz e vínculo da mesma revisão', static function (): void {
+        testarClienteEmDuasConexoes(static function (PDO $leitor, PDO $escritor, array $ids): void {
+            $repositorio = new RepositorioClientesPdo($escritor);
+            [, $id] = cenarioServicoCliente($escritor, $ids);
+            $nova = $repositorio->obter($ids['contratante'], $id);
+            $nova->alterarCodigoErpPadrao('RAIZ-V2');
+            $nova->habilitarUnidade(ClienteUnidade::habilitar($ids['contratante'], $id, $ids['outra_unidade'], 'FILIAL-V2'));
+            $gravou = false;
+            $intercalar = static function (string $sql) use (&$gravou, $repositorio, $nova): void {
+                if (!$gravou && preg_match('/\bFROM\s+cliente\s+c\b/i', $sql)) {
+                    $gravou = true;
+                    $repositorio->salvar($nova);
+                }
+            };
+            $escritor->exec("SET lock_timeout = '2s'");
+            $leitor->setAttribute(PDO::ATTR_STATEMENT_CLASS, [LeituraIntercaladaCliente::class, [$intercalar]]);
+            $lido = (new RepositorioClientesPdo($leitor))->obter($ids['contratante'], $id);
+            verdadeiro($gravou, 'A gravação deve ocorrer durante a leitura do agregado.');
+            $versao = $lido->versao();
+            verdadeiro(in_array($versao, [1, 2], true));
+            igual($versao === 2 ? 'RAIZ-V2' : null, $lido->codigoErpPadrao());
+            igual($versao === 2, $lido->habilitadoNaUnidade($ids['outra_unidade']));
+            igual(2, $repositorio->obter($ids['contratante'], $id)->versao());
+        });
+    });
 };

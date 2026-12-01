@@ -5,7 +5,11 @@ declare(strict_types=1);
 use Portal\Comercial\Cliente\Aplicacao\ComandoCriarCliente;
 use Portal\Comercial\Cliente\Aplicacao\ServicoClientes;
 use Portal\Comercial\Cliente\Dominio\AplicativoComunicacao;
+use Portal\Comercial\Cliente\Dominio\ClienteUnidade;
 use Portal\Comercial\Cliente\Dominio\ContatoCliente;
+use Portal\Comercial\Cliente\Dominio\DocumentoCliente;
+use Portal\Comercial\Cliente\Dominio\FiltroClientes;
+use Portal\Comercial\Cliente\Dominio\TipoDocumento;
 use Portal\Comercial\Cliente\Dominio\SituacaoCliente;
 use Portal\Comercial\Cliente\Dominio\TipoContato;
 use Portal\Comercial\Cliente\Infraestrutura\RepositorioClientesPdo;
@@ -82,9 +86,7 @@ return static function (SuiteCore $suite): void {
                 $clienteId,
                 $ids['unidade'],
                 1,
-                static function ($cliente): void {
-                    $cliente->alterarCodigoErpPadrao('ERP-200');
-                },
+                ['codigoErpPadrao' => 'ERP-200'],
                 $metadados,
             );
             igual(2, $alterado->versao());
@@ -220,13 +222,176 @@ return static function (SuiteCore $suite): void {
                 $clienteId,
                 $ids['unidade'],
                 0,
-                static function ($cliente): void {
-                    $cliente->alterarCodigoErpPadrao('NÃO GRAVAR');
-                },
+                ['codigoErpPadrao' => 'NÃO GRAVAR'],
                 $metadados,
             ));
             igual(1, $repositorio->obter($ids['contratante'], $clienteId)->versao());
             igual(1, $banco->query("SELECT count(*) FROM auditoria_alteracao WHERE registro_id = '{$clienteId}'")->fetchColumn());
+        });
+    });
+
+    $suite->adicionar('Edição cadastral e mudança de situação possuem perfis independentes', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            [$servico, $id, $meta] = cenarioServicoCliente($banco, $ids);
+            $editor = perfilPersistenciaCliente($ids, ['alterar']);
+            $gestor = perfilPersistenciaCliente($ids, ['alterar_situacao']);
+            $bloqueio = SituacaoCliente::criar($ids['situacao_bloqueada'], 'bloqueado', 'bloqueado');
+            $unidade = $ids['unidade'];
+            // O contrato de edição comum aceita somente dados cadastrais.
+            $editar = new ReflectionMethod(ServicoClientes::class, 'alterar');
+            igual('array', (string) $editar->getParameters()[4]->getType());
+            lanca(InvalidArgumentException::class, fn () => $servico->alterar($editor, $id, $unidade, 1, ['situacao' => $bloqueio], $meta));
+            lanca(AcessoNegado::class, fn () => $servico->alterarSituacao($editor, $id, $unidade, 1, $bloqueio, $meta));
+            lanca(AcessoNegado::class, fn () => $servico->alterar($gestor, $id, $unidade, 1, ['nomeAbreviado' => 'Mudança'], $meta));
+            $antes = (new RepositorioClientesPdo($banco))->obter($ids['contratante'], $id);
+            igual(1, $antes->versao());
+            igual('ativo', $antes->situacao()->comportamento());
+            igual(1, count(historicoPersistenciaCliente($banco, $id)));
+            igual(2, $servico->alterarSituacao($gestor, $id, $unidade, 1, $bloqueio, $meta)->versao());
+            $historico = historicoPersistenciaCliente($banco, $id);
+            igual('ativo', $historico[1]['antes']['situacao']['comportamento']);
+            igual('bloqueado', $historico[1]['depois']['situacao']['comportamento']);
+        });
+    });
+
+    $suite->adicionar('Somente o perfil da filial de destino habilita a filial', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            [$servico, $id, $meta] = cenarioServicoCliente($banco, $ids);
+            $vinculo = ClienteUnidade::habilitar($ids['contratante'], $id, $ids['outra_unidade']);
+            $habilitar = fn ($perfil) => $servico->habilitarUnidade(contexto: $perfil, clienteId: $id,
+                versaoEsperada: 1, vinculo: $vinculo, metadados: $meta);
+            lanca(AcessoNegado::class, fn () => $habilitar(perfilPersistenciaCliente($ids, ['alterar'])));
+            $antes = (new RepositorioClientesPdo($banco))->obter($ids['contratante'], $id);
+            igual(false, $antes->habilitadoNaUnidade($ids['outra_unidade']));
+            igual(1, $antes->versao());
+            igual(1, count(historicoPersistenciaCliente($banco, $id)));
+            igual(true, $habilitar(perfilPersistenciaCliente($ids, ['alterar'], $ids['outra_unidade']))
+                ->habilitadoNaUnidade($ids['outra_unidade']));
+        });
+    });
+
+    $suite->adicionar('Recursos fora do contratante e ausentes têm a mesma resposta do serviço', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $a = prepararPersistenciaCliente($banco);
+            $b = prepararPersistenciaCliente($banco, 'B');
+            [$servico, $id, $meta] = cenarioServicoCliente($banco, $a);
+            [, $outro] = cenarioServicoCliente($banco, $b);
+            $perfil = perfilPersistenciaCliente($a, ['alterar', 'consultar']);
+            foreach ([$outro, uuidPersistenciaCliente($banco)] as $fora) {
+                $consulta = lanca(AcessoNegado::class, fn () => $servico->consultar($perfil, $fora, $a['unidade']));
+                $edicao = lanca(AcessoNegado::class, fn () => $servico->alterar($perfil, $fora, $a['unidade'], 1, ['nomeAbreviado' => 'Nome'], $meta));
+                igual('Operação não autorizada.', $consulta->getMessage());
+                igual($consulta->getMessage(), $edicao->getMessage());
+            }
+            $vinculo = ClienteUnidade::habilitar($b['contratante'], $outro, $a['unidade']);
+            $erro = lanca(AcessoNegado::class, fn () => $servico->habilitarUnidade(contexto: $perfil,
+                clienteId: $id, versaoEsperada: 1, vinculo: $vinculo, metadados: $meta));
+            igual('Operação não autorizada.', $erro->getMessage());
+            foreach ([[$a, $id], [$b, $outro]] as [$ids, $registro]) {
+                $obtido = (new RepositorioClientesPdo($banco))->obter($ids['contratante'], $registro);
+                igual(1, $obtido->versao());
+                igual(1, count($obtido->unidades()));
+                igual(1, count(historicoPersistenciaCliente($banco, $registro)));
+            }
+        });
+    });
+
+    $suite->adicionar('Montagem PDO exige a mesma conexão para dados e auditoria', static function (): void {
+        $a = conectarBancoPersistenciaCliente();
+        $b = conectarBancoPersistenciaCliente();
+        foreach ([[$a, $b], [$b, $a]] as [$dados, $auditoria]) {
+            lanca(InvalidArgumentException::class, fn () => new ServicoClientes(
+                $a, new RepositorioClientesPdo($dados), new Autorizador(), new RegistradorAuditoriaPdo($auditoria),
+            ));
+        }
+    });
+
+    $suite->adicionar('Segunda conexão vê o rollback integral quando a auditoria da edição falha', static function (): void {
+        testarClienteEmDuasConexoes(static function (PDO $banco, PDO $observador, array $ids): void {
+            [$servico, $id, $meta] = cenarioServicoCliente($banco, $ids);
+            $idsIncorretos = array_replace($ids, ['usuario' => uuidPersistenciaCliente($banco)]);
+            $perfil = perfilPersistenciaCliente($idsIncorretos, ['alterar']);
+            igual(false, $banco->inTransaction());
+            lanca(PDOException::class, fn () => $servico->alterar($perfil, $id, $ids['unidade'], 1, ['codigoErpPadrao' => 'ERP'], $meta));
+            $obtido = (new RepositorioClientesPdo($observador))->obter($ids['contratante'], $id);
+            igual(1, $obtido->versao());
+            igual(null, $obtido->codigoErpPadrao());
+            igual(1, count(historicoPersistenciaCliente($observador, $id)));
+        });
+    });
+
+    foreach (['Documento', 'Endereco', 'Contato'] as $filho) {
+        $suite->adicionar("{$filho} mantém identidade na correção e abre novo período na substituição", static function () use ($filho): void {
+            testarPersistenciaCliente(static function (PDO $banco) use ($filho): void {
+                $ids = prepararPersistenciaCliente($banco);
+                [$servico, $id, $meta] = cenarioServicoCliente($banco, $ids);
+                $perfil = perfilPersistenciaCliente($ids, ['alterar']);
+                $inicio = new DateTimeImmutable('2026-01-10T12:00:00-03:00');
+                $troca = $inicio->modify('+1 day');
+                $original = uuidPersistenciaCliente($banco);
+                $novo = uuidPersistenciaCliente($banco);
+                $tipo = TipoDocumento::criar($ids['tipo_documento'], $ids['contratante'], 'cnpj', 'CNPJ');
+                $registro = fn ($chave, $momento, $valor) => match ($filho) {
+                    'Documento' => DocumentoCliente::criar($chave, $ids['contratante'], $id, $tipo, $valor, $momento, null, 'portal'),
+                    'Endereco' => enderecoPersistenciaCliente($ids, $id, $chave, $momento, $valor),
+                    'Contato' => new ContatoCliente($chave, $ids['contratante'], $id, 'telefone', $valor, $momento, null, 'portal'),
+                };
+                $campo = $filho === 'Endereco' ? 'logradouro' : 'valor';
+                $colecao = strtolower($filho) . 's';
+                $correcao = $filho === 'Documento' ? '222' : [$campo => '222'];
+                $servico->{'adicionar' . $filho}($perfil, $id, $ids['unidade'], 1, $registro($original, $inicio, '111'), $meta);
+                $corrigir = fn ($versao) => $servico->{'corrigir' . $filho}($perfil, $id, $ids['unidade'], $versao, $original, $correcao, $meta);
+                $substituir = fn ($versao) => $servico->{'substituir' . $filho}($perfil, $id, $ids['unidade'], $versao, $original, $registro($novo, $troca, '333'), $meta);
+                lanca(ConflitoVersao::class, fn () => $corrigir(1));
+                igual(3, $corrigir(2)->versao());
+                lanca(ConflitoVersao::class, fn () => $substituir(2));
+                igual(4, $substituir(3)->versao());
+                $hist = historicoPersistenciaCliente($banco, $id);
+                igual(4, count($hist));
+                $antes = $hist[2]['antes'][$colecao][0];
+                $depois = $hist[2]['depois'][$colecao][0];
+                igual([$original, '111'], [$antes['id'], $antes[$campo]]);
+                igual([$original, '222', $antes['inicioEm'], null], [$depois['id'], $depois[$campo], $depois['inicioEm'], $depois['fimEm']]);
+                $par = array_column($hist[3]['depois'][$colecao], null, 'id');
+                igual('222', $hist[3]['antes'][$colecao][0][$campo]);
+                igual('333', $par[$novo][$campo]);
+                igual($troca->format('U.u'), (new DateTimeImmutable($par[$original]['fimEm']))->format('U.u'));
+                igual($par[$original]['fimEm'], $par[$novo]['inicioEm']);
+                $gravado = (new RepositorioClientesPdo($banco))->obter($ids['contratante'], $id)->{$colecao}();
+                igual(2, count($gravado));
+                $fim = $filho === 'Documento' ? $gravado[0]->fimEm() : $gravado[0]->fimEm;
+                igual($troca->format('U.u'), $fim->format('U.u'));
+            });
+        });
+    }
+
+    $suite->adicionar('Pesquisa, histórico e manutenção de catálogo usam permissões específicas por unidade', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            [$servico, $id, $meta] = cenarioServicoCliente($banco, $ids);
+            $unidade = $ids['unidade'];
+            $filtro = new FiltroClientes($ids['contratante'], 'Matriz');
+            $consultar = perfilPersistenciaCliente($ids, ['consultar']);
+            $historico = perfilPersistenciaCliente($ids, ['consultar_historico']);
+            $manter = perfilPersistenciaCliente($ids, ['manter_catalogo']);
+            $buscar = fn ($p, $u) => $servico->buscar($p, $filtro, $u);
+            $listar = fn ($p, $u) => $servico->consultarHistorico($p, $id, $u);
+            $salvar = fn ($p, $u) => $servico->manterCatalogo($p, $u, 'tipos-contato', $ids['tipo_contato'], ['nome' => 'Cobrança', 'ativo' => false], $meta);
+            foreach ([[$buscar, $historico, $consultar], [$listar, $manter, $historico], [$salvar, $consultar, $manter]] as [$acao, $negado, $permitido]) {
+                lanca(AcessoNegado::class, fn () => $acao($negado, $unidade));
+                lanca(AcessoNegado::class, fn () => $acao($permitido, $ids['outra_unidade']));
+            }
+            igual([$id], array_map(fn ($c) => $c->id(), $buscar($consultar, $unidade)));
+            igual(1, count($listar($historico, $unidade)));
+            igual(0, count(historicoPersistenciaCliente($banco, $ids['tipo_contato'])));
+            $salvar($manter, $unidade);
+            $auditado = historicoPersistenciaCliente($banco, $ids['tipo_contato']);
+            igual(1, count($auditado));
+            igual('Fiscal', $auditado[0]['antes']['nome']);
+            igual('Cobrança', $auditado[0]['depois']['nome']);
+            igual(false, $banco->query("SELECT ativo FROM tipo_contato WHERE id = '{$ids['tipo_contato']}'")->fetchColumn());
         });
     });
 };
