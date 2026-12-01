@@ -359,4 +359,29 @@ return static function (SuiteCore $suite): void {
             igual(2, $repositorio->obter($ids['contratante'], $id)->versao());
         });
     });
+
+    $suite->adicionar('Catálogo da raiz e exceção da unidade usa uma visão mesmo em transação externa', static function (): void {
+        testarClienteEmDuasConexoes(static function (PDO $leitor, PDO $escritor, array $ids): void {
+            [, $id] = cenarioServicoCliente($escritor, $ids);
+            $escritor->prepare('UPDATE cliente_unidade SET situacao_excecao_id = ? WHERE cliente_id = ?')->execute([$ids['situacao_ativa'], $id]);
+            $alterou = false;
+            $intercalar = static function (string $sql) use ($escritor, $ids, &$alterou): void {
+                if (!$alterou && preg_match('/\bFROM\s+cliente\s+c\b/i', $sql)) {
+                    $alterou = true;
+                    $escritor->prepare('UPDATE situacao_cliente SET comportamento = ? WHERE id = ?')
+                        ->execute(['bloqueado', $ids['situacao_ativa']]);
+                }
+            };
+            $leitor->beginTransaction();
+            $leitor->exec('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+            $leitor->query('SELECT 1')->fetchColumn();
+            $escritor->exec("SET lock_timeout = '2s'");
+            $leitor->setAttribute(PDO::ATTR_STATEMENT_CLASS, [LeituraIntercaladaCliente::class, [$intercalar]]);
+            $lido = (new RepositorioClientesPdo($leitor))->obter($ids['contratante'], $id);
+            verdadeiro($alterou);
+            igual($lido->situacao()->id(), $lido->situacaoNaUnidade($ids['unidade'])->id());
+            igual($lido->situacao()->comportamento(), $lido->situacaoNaUnidade($ids['unidade'])->comportamento());
+            igual('bloqueado', $escritor->query("SELECT comportamento FROM situacao_cliente WHERE id = '{$ids['situacao_ativa']}'")->fetchColumn());
+        });
+    });
 };

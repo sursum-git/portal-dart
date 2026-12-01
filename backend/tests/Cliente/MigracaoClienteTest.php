@@ -221,7 +221,7 @@ return static function (SuiteCore $suite): void {
             inserirRegistroMigracaoCliente($banco, 'cliente_endereco_tipo', $vinculo + [
                 'cliente_endereco_id' => $endereco, 'tipo_endereco_id' => $outroTipo, 'padrao' => 'true',
             ]);
-            exigirRestricaoMigracaoCliente($banco, '23505', static fn () => inserirRegistroMigracaoCliente($banco, 'cliente_endereco_tipo', $vinculo + [
+            exigirRestricaoMigracaoCliente($banco, '23P01', static fn () => inserirRegistroMigracaoCliente($banco, 'cliente_endereco_tipo', $vinculo + [
                 'cliente_endereco_id' => $outroEndereco, 'tipo_endereco_id' => $tipo, 'padrao' => 'true',
             ]));
             foreach ([$outroEndereco, $terceiroEndereco] as $id) {
@@ -263,7 +263,7 @@ return static function (SuiteCore $suite): void {
                     'cliente_contato_id' => $contato, 'tipo_contato_id' => $finalidade, 'principal' => 'true',
                 ]);
             }
-            exigirRestricaoMigracaoCliente($banco, '23505', static fn () => inserirRegistroMigracaoCliente($banco, 'cliente_contato_tipo', $vinculo + [
+            exigirRestricaoMigracaoCliente($banco, '23P01', static fn () => inserirRegistroMigracaoCliente($banco, 'cliente_contato_tipo', $vinculo + [
                 'cliente_contato_id' => $outroContato, 'tipo_contato_id' => $tipo, 'principal' => 'true',
             ]));
             foreach ([$outroContato, $terceiroContato] as $id) {

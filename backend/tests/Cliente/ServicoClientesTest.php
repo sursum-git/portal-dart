@@ -5,7 +5,9 @@ declare(strict_types=1);
 use Portal\Comercial\Cliente\Aplicacao\ComandoCriarCliente;
 use Portal\Comercial\Cliente\Aplicacao\ServicoClientes;
 use Portal\Comercial\Cliente\Dominio\AplicativoComunicacao;
+use Portal\Comercial\Cliente\Dominio\CatalogoEmUso;
 use Portal\Comercial\Cliente\Dominio\ClienteUnidade;
+use Portal\Comercial\Cliente\Dominio\ServicoContatosCliente;
 use Portal\Comercial\Cliente\Dominio\ContatoCliente;
 use Portal\Comercial\Cliente\Dominio\DocumentoCliente;
 use Portal\Comercial\Cliente\Dominio\FiltroClientes;
@@ -378,7 +380,7 @@ return static function (SuiteCore $suite): void {
             $manter = perfilPersistenciaCliente($ids, ['manter_catalogo']);
             $buscar = fn ($p, $u) => $servico->buscar($p, $filtro, $u);
             $listar = fn ($p, $u) => $servico->consultarHistorico($p, $id, $u);
-            $salvar = fn ($p, $u) => $servico->manterCatalogo($p, $u, 'tipos-contato', $ids['tipo_contato'], ['nome' => 'Cobrança', 'ativo' => false], $meta);
+            $salvar = fn ($p, $u) => $servico->manterCatalogo($p, $u, 'tipos-contato', $ids['tipo_contato'], ['nome' => 'Cobrança', 'ativo' => false], $meta, versaoEsperada: 0);
             foreach ([[$buscar, $historico, $consultar], [$listar, $manter, $historico], [$salvar, $consultar, $manter]] as [$acao, $negado, $permitido]) {
                 lanca(AcessoNegado::class, fn () => $acao($negado, $unidade));
                 lanca(AcessoNegado::class, fn () => $acao($permitido, $ids['outra_unidade']));
@@ -392,6 +394,153 @@ return static function (SuiteCore $suite): void {
             igual('Fiscal', $auditado[0]['antes']['nome']);
             igual('Cobrança', $auditado[0]['depois']['nome']);
             igual(false, $banco->query("SELECT ativo FROM tipo_contato WHERE id = '{$ids['tipo_contato']}'")->fetchColumn());
+        });
+    });
+
+    foreach (['Endereco', 'Contato'] as $especie) {
+        $suite->adicionar("Substituição futura de {$especie} preserva a preferência até a fronteira", static function () use ($especie): void {
+            testarPersistenciaCliente(static function (PDO $banco) use ($especie): void {
+                $ids = prepararPersistenciaCliente($banco);
+                [$servico, $cliente, $meta] = cenarioServicoCliente($banco, $ids);
+                $perfil = perfilPersistenciaCliente($ids, ['alterar', 'consultar']);
+                $inicio = new DateTimeImmutable('2080-01-01T08:00:00Z');
+                $troca = $inicio->modify('+1 month');
+                $antigo = uuidPersistenciaCliente($banco);
+                $novo = uuidPersistenciaCliente($banco);
+                if ($especie === 'Endereco') {
+                    $tipo = uuidPersistenciaCliente($banco);
+                    inserirPersistenciaCliente($banco, 'tipo_endereco', [
+                        'id' => $tipo, 'contratante_id' => $ids['contratante'], 'codigo' => 'entrega', 'nome' => 'Entrega',
+                    ]);
+                    $criar = fn ($id, $data) => enderecoPersistenciaCliente($ids, $cliente, $id, $data, 'Rua')
+                        ->corrigir(['tipos' => [['tipoId' => $tipo, 'padrao' => true]]]);
+                    $campo = 'padrao';
+                } else {
+                    $tipo = new TipoContato($ids['tipo_contato'], $ids['contratante'], 'fiscal', 'Fiscal', true);
+                    $criar = fn ($id, $data) => new ContatoCliente($id, $ids['contratante'], $cliente,
+                        'email', 'a@b.test', $data, null, 'portal', [['tipo' => $tipo, 'principal' => true]]);
+                    $campo = 'principal';
+                }
+                $servico->{'adicionar' . $especie}($perfil, $cliente, $ids['unidade'], 1, $criar($antigo, $inicio), $meta);
+                $salvo = $servico->{'substituir' . $especie}($perfil, $cliente, $ids['unidade'], 2, $antigo, $criar($novo, $troca), $meta);
+                igual(3, $salvo->versao());
+                $obtido = $servico->consultar($perfil, $cliente, $ids['unidade']);
+                $colecao = strtolower($especie) . 's';
+                $registros = $obtido->{$colecao}();
+                igual(2, count($registros));
+                foreach ([[$troca->modify('-1 microsecond'), $antigo], [$troca, $novo]] as [$momento, $esperado]) {
+                    $selecionados = array_filter($registros, fn ($item) => $item->tipos[0][$campo] && $item->inicioEm <= $momento
+                        && ($item->fimEm === null || $momento < $item->fimEm));
+                    igual([$esperado], array_values(array_column($selecionados, 'id')));
+                }
+                $auditoria = historicoPersistenciaCliente($banco, $cliente);
+                igual(3, count($auditoria));
+                $ultima = $auditoria[2];
+                igual([2, 3], [(int) $ultima['versao_anterior'], (int) $ultima['versao_nova']]);
+                igual([$antigo], array_column($ultima['antes'][$colecao], 'id'));
+                $depois = array_column($ultima['depois'][$colecao], null, 'id');
+                igual(true, $depois[$antigo]['tipos'][0][$campo]);
+                igual(true, $depois[$novo]['tipos'][0][$campo]);
+                igual($depois[$antigo]['fimEm'], $depois[$novo]['inicioEm']);
+
+                // Alterar apenas o período do titular também deve respeitar a exclusão.
+                $tabela = $especie === 'Endereco' ? 'cliente_endereco' : 'cliente_contato';
+                exigirRestricaoMigracaoCliente($banco, '23P01', fn () => $banco->prepare("UPDATE {$tabela} SET fim_em = NULL WHERE id = ?")->execute([$antigo]));
+            });
+        });
+    }
+
+    $suite->adicionar('Dois editores da mesma revisão de catálogo geram uma só alteração', static function (): void {
+        testarClienteEmDuasConexoes(static function (PDO $a, PDO $b, array $ids): void {
+            $perfil = perfilPersistenciaCliente($ids, ['manter_catalogo']);
+            $meta = new MetadadosOperacao('cadastro', uuidPersistenciaCliente($a), 'portal');
+            $salvar = fn (PDO $pdo, string $nome, int $versao) => servicoPersistenciaCliente($pdo)->manterCatalogo(
+                $perfil, $ids['unidade'], 'tipos-contato', $ids['tipo_contato'], ['nome' => $nome], $meta, versaoEsperada: $versao);
+            $salvar($a, 'Versão um', 0);
+            lanca(ConflitoVersao::class, fn () => $salvar($b, 'Perdida', 0));
+            igual('Versão um', $b->query("SELECT nome FROM tipo_contato WHERE id = '{$ids['tipo_contato']}'")->fetchColumn());
+            $auditoria = historicoPersistenciaCliente($b, $ids['tipo_contato']);
+            igual(1, count($auditoria));
+            igual([0, 1], [(int) $auditoria[0]['versao_anterior'], (int) $auditoria[0]['versao_nova']]);
+            $salvar($b, 'Versão dois', 1);
+            igual(2, count(historicoPersistenciaCliente($a, $ids['tipo_contato'])));
+        });
+    });
+
+    $suite->adicionar('Transferência de principal atualiza dois contatos em uma versão e uma auditoria', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            [$servico, $cliente, $meta] = cenarioServicoCliente($banco, $ids);
+            $perfil = perfilPersistenciaCliente($ids, ['alterar', 'consultar']);
+            $tipo = new TipoContato($ids['tipo_contato'], $ids['contratante'], 'fiscal', 'Fiscal', true);
+            $a = uuidPersistenciaCliente($banco);
+            $b = uuidPersistenciaCliente($banco);
+            $inicio = new DateTimeImmutable('2020-01-01T00:00:00Z');
+            foreach ([[$a, true, 1], [$b, false, 2]] as [$id, $principal, $versao]) {
+                $contato = new ContatoCliente($id, $ids['contratante'], $cliente, 'email', 'a@b.test', $inicio, null,
+                    'portal', [['tipo' => $tipo, 'principal' => $principal]]);
+                $servico->adicionarContato($perfil, $cliente, $ids['unidade'], $versao, $contato, $meta);
+            }
+            $trocar = fn ($versao) => $servico->definirContatoPrincipal($perfil, $cliente, $ids['unidade'], $versao, $b, $tipo->id, $meta);
+            lanca(ConflitoVersao::class, fn () => $trocar(2));
+            igual(4, $trocar(3)->versao());
+            $recarregado = $servico->consultar($perfil, $cliente, $ids['unidade']);
+            $principais = (new ServicoContatosCliente())->destinatarios($recarregado->contatos(), $tipo->id, true);
+            igual([$b], array_column($principais, 'id'));
+            $hist = historicoPersistenciaCliente($banco, $cliente);
+            igual(4, count($hist));
+            foreach (['antes' => $a, 'depois' => $b] as $lado => $id) {
+                $principais = array_filter($hist[3][$lado]['contatos'], fn ($c) => $c['tipos'][0]['principal']);
+                igual([$id], array_values(array_column($principais, 'id')));
+            }
+        });
+    });
+
+    $suite->adicionar('Máscara alterada preserva valor histórico em hidratação, edição e auditoria', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            [$servico, $cliente, $meta] = cenarioServicoCliente($banco, $ids);
+            $perfil = perfilPersistenciaCliente($ids, ['alterar', 'consultar']);
+            $tipo = TipoDocumento::criar($ids['tipo_documento'], $ids['contratante'], 'cnpj', 'CNPJ');
+            $doc = DocumentoCliente::criar(uuidPersistenciaCliente($banco), $ids['contratante'], $cliente, $tipo,
+                '12-34', new DateTimeImmutable('2020-01-01'), null, 'portal');
+            $servico->adicionarDocumento($perfil, $cliente, $ids['unidade'], 1, $doc, $meta);
+            $banco->prepare('UPDATE tipo_documento SET mascara = ? WHERE id = ?')->execute(['##-##', $tipo->id()]);
+            $obtido = $servico->consultar($perfil, $cliente, $ids['unidade'])->documentos()[0];
+            igual('##-##', $obtido->tipo()->mascara());
+            igual('12-34', $obtido->valorPuro());
+            $servico->alterar($perfil, $cliente, $ids['unidade'], 2, ['codigoErpPadrao' => 'E1'], $meta);
+            $hist = historicoPersistenciaCliente($banco, $cliente);
+            foreach (['antes', 'depois'] as $lado) {
+                igual('12-34', $hist[2][$lado]['documentos'][0]['valor']);
+            }
+            igual('12-34', $banco->query("SELECT valor FROM cliente_documento WHERE id = '{$doc->id()}'")->fetchColumn());
+            $servico->corrigirDocumento($perfil, $cliente, $ids['unidade'], 3, $doc->id(), '56-78', $meta);
+            igual('5678', $servico->consultar($perfil, $cliente, $ids['unidade'])->documentos()[0]->valorPuro());
+        });
+    });
+
+    $suite->adicionar('Catálogo distingue localidade própria em uso de referência fora do escopo', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $a = prepararPersistenciaCliente($banco);
+            $b = prepararPersistenciaCliente($banco, 'B');
+            [$servico, $cliente, $meta] = cenarioServicoCliente($banco, $a);
+            $estado = uuidPersistenciaCliente($banco);
+            $outroPais = uuidPersistenciaCliente($banco);
+            inserirPersistenciaCliente($banco, 'pais', ['id' => $outroPais, 'contratante_id' => $a['contratante'],
+                'nome' => 'Argentina', 'nome_normalizado' => 'argentina']);
+            inserirPersistenciaCliente($banco, 'estado', ['id' => $estado, 'contratante_id' => $a['contratante'],
+                'pais_id' => $a['pais'], 'nome' => 'Ceará', 'nome_normalizado' => 'ceara']);
+            $endereco = enderecoPersistenciaCliente($a, $cliente, uuidPersistenciaCliente($banco),
+                new DateTimeImmutable('2020-01-01'), 'Rua')->corrigir(['estadoId' => $estado]);
+            $servico->adicionarEndereco(perfilPersistenciaCliente($a, ['alterar']), $cliente, $a['unidade'], 1, $endereco, $meta);
+            $perfil = perfilPersistenciaCliente($a, ['manter_catalogo']);
+            $mover = fn ($pais) => $servico->manterCatalogo($perfil, $a['unidade'], 'estados', $estado,
+                ['pais_id' => $pais], $meta, versaoEsperada: 0);
+            lanca(CatalogoEmUso::class, fn () => $mover($outroPais));
+            lanca(AcessoNegado::class, fn () => $mover($b['pais']));
+            igual($a['pais'], $banco->query("SELECT pais_id FROM estado WHERE id = '{$estado}'")->fetchColumn());
+            igual([], historicoPersistenciaCliente($banco, $estado));
         });
     });
 };
