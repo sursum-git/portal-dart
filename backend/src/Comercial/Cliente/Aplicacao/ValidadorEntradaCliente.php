@@ -66,7 +66,8 @@ final class ValidadorEntradaCliente
                     continue;
                 }
                 [$id, $indicador] = $chaves;
-                if (!is_array($item) || (array_key_exists($indicador, $item) && !is_bool($item[$indicador]))) {
+                if (!is_array($item) || array_diff(array_keys($item), $chaves) !== []
+                    || (array_key_exists($indicador, $item) && !is_bool($item[$indicador]))) {
                     throw new InvalidArgumentException("Vínculo inválido em {$campo}.");
                 }
                 self::uuid($item[$id] ?? null, $id);

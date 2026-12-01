@@ -184,6 +184,16 @@ A tabela `idempotencia_http_cliente` cresce com cada escrita distinta confirmada
 
 A aplicação conserva os recibos sem vencimento automático. Antes de um expurgo, o responsável pelo contratante precisa identificar o conjunto de operações já encerradas em todos os consumidores, inclusive dispositivos offline, e definir o destino das evidências conforme sua política de retenção. Enquanto houver possibilidade de reenvio, preserve o recibo. Apagar uma linha perde a reprodução do status, corpo e correlação originais. Uma criação reenviada sem UUID explícito pode gerar outro Cliente. A exclusão definitiva do usuário ou da unidade também remove os recibos do respectivo escopo pelas chaves estrangeiras da migração 014.
 
+### Revisão da API de Cliente — Task 7, rodada 3
+
+A rodada partiu do HEAD `86212de`, aprovado na [execução #78](https://github.com/sursum-git/portal-dart/actions/runs/46713684956) com 216/216 JUnit. A [execução RED #79](https://github.com/sursum-git/portal-dart/actions/runs/46715909618) no commit de testes `0534b8b` registrou 174 testes próprios, 170 aprovados e quatro falhas. O HTTP aceitou uma chave desconhecida de vínculo, os inteiros fora da faixa avançaram além da leitura, os recibos não tinham versão e uma carga ambígua recuperou indevidamente a resposta histórica.
+
+A migração 015 adiciona `versao_hash` com valor 1 para as linhas preexistentes. Os escritores atualizados gravam 2 explicitamente. Aplique a 015 e atualize todos os processos HTTP de escrita antes de liberar o tráfego que depende das garantias V2. A promoção de um recibo antigo inequívoco verifica o usuário, suas permissões atuais, o escopo e o digest. A promoção usa a mesma transação e o mesmo bloqueio da operação e preserva o status, o corpo, a correlação e a auditoria originais.
+
+A 014 guardava apenas um hash e a resposta. A primeira implementação podia reduzir `[{}]` e `[[]]` à mesma representação. Também admitia números que já haviam perdido precisão na conversão para float. A carga original dessas linhas é irrecuperável a partir do banco. Quando o hash coincide e a representação antiga é ambígua, a API devolve 409 `recibo_legado_ambiguo` e conserva o recibo na versão 1 sem repetir a mutação. A operação precisa ser reconciliada com a correlação e o cadastro existentes antes de qualquer nova tentativa de negócio. Uma carga comprovadamente diferente recebe 409 `conflito_idempotencia`.
+
+Na fronteira HTTP o serviço valida a sintaxe JSON e lê os literais numéricos antes de converter a árvore. Inteiros precisam caber na faixa do PHP e o valor decimal de um número fracionário deve sobreviver à conversão de ida e volta. Representações decimais equivalentes como `0.10` e `0.1` são aceitas. Os dígitos dentro de textos continuam sendo texto. Uma perda de precisão gera 422 `numero_json_invalido` antes de qualquer recibo. Os vínculos de tipos de endereço e finalidades de contato aceitam somente seus campos documentados. A correção parcial que envia bairro não nulo e estado explicitamente nulo também é inválida no contrato.
+
 ## Próximo passo
 
 Implementar inbox idempotente, combinação e conflito por campo na Task 3 do Bloco B; a validação humana visual do Bloco A continua pendente.

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Portal\Comercial\Cliente\Aplicacao\ControladorClientes;
+use Portal\Comercial\Cliente\Aplicacao\DecodificadorJsonCliente;
 use Portal\Comercial\Cliente\Aplicacao\ServicoClientes;
 use Portal\Comercial\Cliente\Aplicacao\RespostaCliente;
 use Portal\Comercial\Cliente\Infraestrutura\RepositorioClientesPdo;
@@ -37,11 +38,7 @@ if ($caminho === '/api/clientes' || str_starts_with($caminho, '/api/clientes/'))
                 $conteudo = file_get_contents('php://input');
                 $corpo = [];
                 if (is_string($conteudo) && $conteudo !== '') {
-                    $objeto = json_decode($conteudo, false, 64, JSON_THROW_ON_ERROR);
-                    if (!$objeto instanceof \stdClass) {
-                        throw new \JsonException();
-                    }
-                    $corpo = $objeto;
+                    $corpo = DecodificadorJsonCliente::ler($conteudo);
                 }
                 $pdo = new \PDO(
                     sprintf(
@@ -123,6 +120,8 @@ if ($caminho === '/api/clientes' || str_starts_with($caminho, '/api/clientes/'))
                     }
                 }
                 $resposta = $controlador->rotear($metodo, $caminho, $cabecalhos, $_GET, $corpo, $identificador);
+            } catch (\RangeException) {
+                $resposta = RespostaCliente::erro(422, 'numero_json_invalido', 'Número JSON fora da faixa ou da precisão suportada.', $identificador);
             } catch (\JsonException) {
                 $resposta = RespostaCliente::erro(400, 'json_invalido', 'Corpo JSON inválido.', $identificador);
             } catch (\Throwable) {

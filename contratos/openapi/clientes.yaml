@@ -902,14 +902,14 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Erro'}
     erroConflito:
-      description: 'Conflito de escrita. Códigos: conflito_versao, conflito_dados, catalogo_em_uso, conflito_idempotencia e operacao_em_andamento.'
+      description: 'Conflito de escrita. Códigos: conflito_versao, conflito_dados, catalogo_em_uso, conflito_idempotencia, recibo_legado_ambiguo e operacao_em_andamento.'
       headers:
         X-Correlacao: {$ref: '#/components/headers/Correlacao'}
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ErroConflito'}
     erroValidacao:
-      description: Dados válidos em JSON, porém incompatíveis com as regras do cadastro
+      description: Dados incompatíveis com o cadastro. O código numero_json_invalido identifica inteiros ou decimais fora da representação numérica aceita.
       headers:
         X-Correlacao: {$ref: '#/components/headers/Correlacao'}
       content:
@@ -1144,6 +1144,7 @@ components:
           type: array
           items:
             type: object
+            additionalProperties: false
             required: [tipoId]
             properties:
               tipoId: {type: string, format: uuid}
@@ -1180,6 +1181,7 @@ components:
           type: array
           items:
             type: object
+            additionalProperties: false
             required: [tipoId, padrao]
             properties:
               tipoId: {type: string, format: uuid}
@@ -1200,6 +1202,7 @@ components:
           type: array
           items:
             type: object
+            additionalProperties: false
             required: [tipoContatoId]
             properties:
               tipoContatoId: {type: string, format: uuid}
@@ -1221,6 +1224,7 @@ components:
           type: array
           items:
             type: object
+            additionalProperties: false
             required: [tipoContatoId, principal]
             properties:
               tipoContatoId: {type: string, format: uuid}
@@ -1261,7 +1265,7 @@ components:
         - if: {required: [cidadeId], properties: {cidadeId: {type: string}}}
           then: {properties: {estadoId: {type: string}}}
         - if: {required: [bairroId], properties: {bairroId: {type: string}}}
-          then: {properties: {cidadeId: {type: string}}}
+          then: {properties: {cidadeId: {type: string}, estadoId: {type: string}}}
         - if: {required: [semNumero], properties: {semNumero: {const: true}}}
           then: {properties: {numero: {type: 'null'}}}
         - if: {required: [semNumero], properties: {semNumero: {const: false}}}
@@ -1324,7 +1328,7 @@ components:
           properties:
             codigo:
               type: string
-              enum: [conflito_versao, conflito_dados, catalogo_em_uso, conflito_idempotencia, operacao_em_andamento]
+              enum: [conflito_versao, conflito_dados, catalogo_em_uso, conflito_idempotencia, recibo_legado_ambiguo, operacao_em_andamento]
     Erro:
       type: object
       required: [codigo, mensagem, correlacao]
