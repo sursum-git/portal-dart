@@ -1,6 +1,6 @@
 # Índice de contexto do portal-dart
 
-**Atualizado em:** 30/11/2026 22h (Fortaleza)
+**Atualizado em:** 30/11/2026 23h (Fortaleza)
 **Regra de manutenção:** todo chat/agente deste projeto deve ler este arquivo antes de trabalhar e atualizá-lo depois de qualquer mudança relevante. Ver `AGENTS.md`.
 
 ## Objetivo do projeto
@@ -14,7 +14,7 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Core, fases 0 a 7 | Pronto tecnicamente e validado em conjunto | `docs/validacoes/fases-0-a-7.md` |
 | Ambiente local | Docker, PostgreSQL, Valkey e backend funcionando | `scripts/iniciar-ambiente-local.ps1` |
 | Testes do core | 20 testes PHP, 0 falhas; 2 testes Dart aprovados | `docs/validacoes/fases-0-a-7.md` |
-| Suíte cumulativa | Script central, JUnit e workflow adicionados. Regressão PHP 21/21, PHPUnit 26/26 e lint dos 3 contratos verificados | `docs/testes/suite-regressao.md` |
+| Suíte cumulativa | Validada no GitHub Actions. 57 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #5](https://github.com/sursum-git/portal-dart/actions/runs/46557336366) |
 | Tema visual | Publicação, troca automática e reversão validadas | `docs/validacoes/fase-0.md` |
 | Fase 8 | Aberta; desenho e planos técnicos de Cliente concluídos | `docs/validacoes/fase-8.md` |
 | Código comercial da fase 8 | Não iniciado; execução com agentes independentes aprovada | `docs/superpowers/specs/2026-11-30-cliente-design.md` |
@@ -87,12 +87,14 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 
 - Task 0 adicionou o executor de regressão e o teste JUnit em backend/tests, o script scripts/executar-suite-testes.ps1 e a validação compartilhada em .github/workflows/validacao.yml. A imagem ganhou Composer 2 e suporte a SQLite, e o PHPUnit mantém sua descoberta separada das subsuítes em formato de função.
 - O lint Redocly percorre todos os YAML de contratos/openapi. Foram mantidos os contratos e desativadas somente as duas regras documentais que já falhavam por metadados implícitos. A validação estrutural e de referências permanece ativa.
-- Os dois XML PHP foram lidos com zero falhas. A execução integral aguarda Docker ativo e acesso ao lockfile do SDK Flutter. A conversão Flutter para JUnit foi exercitada com eventos de teste controlados.
+- Os dois XML PHP foram lidos com zero falhas. A repetição local da suíte completa foi bloqueada pelo daemon Docker indisponível e pelo acesso ao lockfile do SDK Flutter. A conversão Flutter para JUnit foi exercitada com eventos de teste controlados.
 
 - A revisão da Task 0 verificou a publicação atômica do PHPUnit, com exceções e XML incompleto registrados como falhas. A análise Flutter e o lint OpenAPI também passam a gerar JUnit com diagnóstico. Os cenários de revisão foram validados com o teste portátil em scripts/tests.
 
-- O GitHub Actions da Task 0 apontou o import Material descontinuado no Flutter 3.50.1. Administração e componentes visuais migraram para material_ui ^1.1.0, com lockfiles gerados por resolução real do Dart. O novo teste de arquitetura detecta imports legados e dependências ausentes. Regressão PHP 21/21 e PHPUnit 27/27 passaram. A confirmação da esteira com a migração segue pendente.
+- O GitHub Actions da Task 0 apontou o import Material descontinuado no Flutter 3.50.1. Administração e componentes visuais migraram para material_ui ^1.1.0, com lockfiles gerados por resolução real do Dart. O novo teste de arquitetura detecta imports legados e dependências ausentes. Regressão PHP 21/21 e PHPUnit 27/27 passaram.
+
+- A execução #5 do GitHub Actions validou a Task 0 no commit remoto `7ae8096`. O job `suite` concluiu com sucesso. Regressão PHP com 21 testes e zero falhas, PHPUnit com 27 testes e 65 asserções, três análises Flutter/Dart sem problemas e três contratos OpenAPI validados. O artefato `relatorios-junit` foi publicado e o reporter confirmou 57 aprovados, zero ignorados e zero falhas. [GitHub Actions #5](https://github.com/sursum-git/portal-dart/actions/runs/46557336366)
 
 ## Próximo passo
 
-Validar a suíte integral em um ambiente com Docker ativo e SDK Flutter gravável, e conferir os resultados do GitHub Actions. Depois, iniciar a implementação do Bloco A de Cliente pela Task 1.
+Iniciar a implementação do Bloco A de Cliente pela Task 1.
