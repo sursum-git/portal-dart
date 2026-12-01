@@ -20,6 +20,7 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Cliente — Bloco A | Tasks 1 a 9 concluídas; backend, API, Flutter, offline e smoke HTTP autenticado validados | `scripts/validar-cliente-bloco-a.ps1` e [GitHub Actions #52](https://github.com/sursum-git/portal-dart/actions/runs/46691442776) |
 | Cliente — Bloco B | Tasks 1 e 2 concluídas: esquema, contrato e identificação segura dos registros do ERP | `backend/src/Comercial/Cliente/Integracao` e [GitHub Actions #64](https://github.com/sursum-git/portal-dart/actions/runs/46697273732) |
 | Revisão integrada da Task 6 | PR #5 incorporado à feature no commit `51ea0c3`. Suíte pós-merge aprovada | [GitHub Actions #68](https://github.com/sursum-git/portal-dart/actions/runs/46699752060) |
+| Revisão da Task 7 | Quinta rodada no [PR #6](https://github.com/sursum-git/portal-dart/pull/6), com 223/223 casos JUnit aprovados | [GitHub Actions #87](https://github.com/sursum-git/portal-dart/actions/runs/46725570049) |
 | Git local | Commit-base `9d74618`; branch isolada `feature/cliente-fase-8` | `work/portal-dart-source/.worktrees/cliente-fase-8` |
 | GitHub público | Base inicial publicada na branch `main`; README automático substituído pelo README do projeto | `https://github.com/sursum-git/portal-dart` |
 
@@ -205,6 +206,12 @@ Se nenhum digest coincide e a ordem histórica das propriedades pode explicar a 
 Os testes em `RevisaoApiClientesTest.php` aplicam o SQL integral da 015 ao esquema 014 e reaplicam a migração sobre o recibo promovido. Conferem corpo, cabeçalhos, versão e as contagens de cadastros, auditorias e recibos. A [execução RED #83](https://github.com/sursum-git/portal-dart/actions/runs/46720958774) confirmou as duas falhas esperadas, com 175 aprovações em 177 testes PHP próprios.
 
 O commit de produção `c614001` passou na [execução GREEN #84](https://github.com/sursum-git/portal-dart/actions/runs/46721639942) com 223/223 casos JUnit, zero falhas e zero ignorados. Os 220 casos anteriores e os três da rodada passaram, incluindo a promoção do recibo R2, a conservação do recibo R1 ambíguo e a recusa da ordem inconclusiva. [Relatórios JUnit](https://github.com/sursum-git/portal-dart/actions/runs/46721639942/artifacts/15527049430)
+
+### Revisão da API de Cliente — Task 7, rodada 5
+
+O smoke em `scripts/validar-cliente-bloco-a.ps1` reconstitui o hash R1 no recibo da criação autenticada, troca a ordem das propriedades internas e reenvia o POST com a mesma chave. A [execução RED #86](https://github.com/sursum-git/portal-dart/actions/runs/46724646297) do teste [`bc60344`](https://github.com/sursum-git/portal-dart/commit/bc60344347ca69e84fff68b13c24cece03acbc7a) confirmou que a operação devolvia 409 `legado_inconclusivo`, mas o esquema rejeitava o corpo HTTP. Foi a única falha entre 223 casos JUnit.
+
+Em `contratos/openapi/clientes.yaml`, o enum de `ErroConflito.codigo` inclui `legado_inconclusivo` e conserva os seis códigos anteriores. O smoke valida o corpo recebido contra o esquema de 409 de `POST /api/clientes` e verifica que um código desconhecido continua inválido. O commit [`2d88957`](https://github.com/sursum-git/portal-dart/commit/2d88957f7723a4f088a26b30c0cbeb101f8912cd) passou na [execução GREEN #87](https://github.com/sursum-git/portal-dart/actions/runs/46725570049) com 223/223 aprovados, zero falhas e zero ignorados. [Relatórios JUnit](https://github.com/sursum-git/portal-dart/actions/runs/46725570049/artifacts/15529222483)
 
 ## Próximo passo
 
