@@ -15,6 +15,7 @@ use Portal\Comercial\Cliente\Dominio\ContatoCliente;
 use Portal\Comercial\Cliente\Dominio\DocumentoCliente;
 use Portal\Comercial\Cliente\Dominio\EnderecoCliente;
 use Portal\Comercial\Cliente\Dominio\FiltroClientes;
+use Portal\Comercial\Cliente\Dominio\PreferenciaTemporal;
 use Portal\Comercial\Cliente\Dominio\ServicoContatosCliente;
 use Portal\Comercial\Cliente\Dominio\ServicoDocumentosCliente;
 use Portal\Comercial\Cliente\Dominio\ServicoEnderecosCliente;
@@ -259,7 +260,8 @@ final readonly class ServicoClientes
     ): Cliente {
         return $this->modificar($contexto, $clienteId, $unidadeId, $versaoEsperada, 'alterar', $metadados,
             static function (Cliente $cliente) use ($registroId, $dados): void {
-                $corrigido = (new ServicoEnderecosCliente())->corrigir($cliente->endereco($registroId), $dados);
+                $registro = $cliente->endereco($registroId);
+                $corrigido = (new ServicoEnderecosCliente())->corrigir($registro, PreferenciaTemporal::preservarNaCorrecao($registro, $dados));
                 $cliente->atualizarEndereco($corrigido);
             });
     }
@@ -308,7 +310,8 @@ final readonly class ServicoClientes
     ): Cliente {
         return $this->modificar($contexto, $clienteId, $unidadeId, $versaoEsperada, 'alterar', $metadados,
             static function (Cliente $cliente) use ($registroId, $dados): void {
-                $corrigido = (new ServicoContatosCliente())->corrigir($cliente->contato($registroId), $dados);
+                $registro = $cliente->contato($registroId);
+                $corrigido = (new ServicoContatosCliente())->corrigir($registro, PreferenciaTemporal::preservarNaCorrecao($registro, $dados));
                 $cliente->atualizarContato($corrigido);
             });
     }
@@ -339,10 +342,12 @@ final readonly class ServicoClientes
         string $contatoId,
         string $tipoId,
         MetadadosOperacao $metadados,
+        ?DateTimeImmutable $momento = null,
     ): Cliente {
+        $momento ??= new DateTimeImmutable();
         return $this->modificar($contexto, $clienteId, $unidadeId, $versaoEsperada, 'alterar', $metadados,
-            static function (Cliente $cliente) use ($contatoId, $tipoId): void {
-                $contatos = (new ServicoContatosCliente())->definirPrincipal($cliente->contatos(), $contatoId, $tipoId);
+            static function (Cliente $cliente) use ($contatoId, $tipoId, $momento): void {
+                $contatos = (new ServicoContatosCliente())->definirPrincipal($cliente->contatos(), $contatoId, $tipoId, $momento);
                 foreach ($contatos as $contato) {
                     $cliente->atualizarContato($contato);
                 }
@@ -357,11 +362,12 @@ final readonly class ServicoClientes
         string $enderecoId,
         string $tipoId,
         MetadadosOperacao $metadados,
+        ?DateTimeImmutable $momento = null,
     ): Cliente {
+        $momento ??= new DateTimeImmutable();
         return $this->modificar($contexto, $clienteId, $unidadeId, $versaoEsperada, 'alterar', $metadados,
-            static function (Cliente $cliente) use ($enderecoId, $tipoId): void {
+            static function (Cliente $cliente) use ($enderecoId, $tipoId, $momento): void {
                 $vinculos = [];
-                $momento = new DateTimeImmutable();
                 foreach ($cliente->enderecos() as $endereco) {
                     if (!$endereco->vigenteEm($momento)) {
                         continue;
@@ -371,12 +377,12 @@ final readonly class ServicoClientes
                             'clienteId' => $endereco->clienteId, 'enderecoId' => $endereco->id];
                     }
                 }
-                $porEndereco = [];
-                foreach ((new ServicoEnderecosCliente())->definirPadrao($vinculos, $enderecoId, $tipoId) as $tipo) {
-                    $porEndereco[$tipo['enderecoId']][] = ['tipoId' => $tipo['tipoId'], 'padrao' => $tipo['padrao']];
-                }
-                foreach ($porEndereco as $id => $tipos) {
-                    $cliente->atualizarEndereco($cliente->endereco($id)->corrigir(['tipos' => $tipos]));
+                $ate = PreferenciaTemporal::fimDaEscolha($cliente->enderecos(), $tipoId, $momento, $cliente->endereco($enderecoId)->fimEm);
+                foreach ((new ServicoEnderecosCliente())->definirPadrao($vinculos, $enderecoId, $tipoId) as $vinculo) {
+                    if (strcasecmp($vinculo['tipoId'], $tipoId) === 0) {
+                        $endereco = $cliente->endereco($vinculo['enderecoId']);
+                        $cliente->atualizarEndereco($endereco->comPadrao($tipoId, $vinculo['padrao'], $momento, $ate));
+                    }
                 }
             });
     }
@@ -465,7 +471,11 @@ final readonly class ServicoClientes
             'bairroId' => $endereco->bairroId,
             'cep' => $endereco->cep,
             'logradouro' => $endereco->logradouro,
-            'tipos' => $endereco->tipos,
+            'tipos' => array_map(static fn (array $tipo): array => [
+                'tipoId' => $tipo['tipoId'],
+                'padrao' => $tipo['padrao'],
+                'periodosPreferencia' => $endereco->periodosPreferencia($tipo['tipoId']),
+            ], $endereco->tipos),
             'numero' => $endereco->numero,
             'complemento' => $endereco->complemento,
             'semNumero' => $endereco->semNumero,
@@ -486,6 +496,7 @@ final readonly class ServicoClientes
             'tipos' => array_map(static fn (array $vinculo): array => [
                 'tipoId' => $vinculo['tipo']->id,
                 'principal' => $vinculo['principal'],
+                'periodosPreferencia' => $contato->periodosPreferencia($vinculo['tipo']->id),
             ], $contato->tipos),
             'aplicativos' => array_map(static fn ($aplicativo): string => $aplicativo->id, $contato->aplicativos),
         ], $cliente->contatos());

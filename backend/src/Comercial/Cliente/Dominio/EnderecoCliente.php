@@ -54,6 +54,9 @@ final readonly class EnderecoCliente
                 throw new InvalidArgumentException('Tipo de endereço duplicado.');
             }
             $porTipo[$tipoId] = ['tipoId' => $tipoId, 'padrao' => $vinculo['padrao']];
+            if (isset($vinculo['periodosPreferencia'])) {
+                $porTipo[$tipoId]['periodosPreferencia'] = PreferenciaTemporal::doVinculo($vinculo, 'padrao', $inicioEm, $fimEm);
+            }
         }
         ksort($porTipo);
         $this->tipos = array_values($porTipo);
@@ -94,6 +97,36 @@ final readonly class EnderecoCliente
         return new self(...array_replace(get_object_vars($this), $alteracoes));
     }
 
+    public function periodosPreferencia(string $tipoId): array
+    {
+        foreach ($this->tipos as $tipo) {
+            if (strcasecmp($tipo['tipoId'], $tipoId) === 0) {
+                return PreferenciaTemporal::doVinculo($tipo, 'padrao', $this->inicioEm, $this->fimEm);
+            }
+        }
+        return [];
+    }
+
+    public function ehPadrao(string $tipoId, DateTimeImmutable $momento): bool
+    {
+        return PreferenciaTemporal::contem($this->periodosPreferencia($tipoId), $momento);
+    }
+
+    public function comPadrao(string $tipoId, bool $padrao, DateTimeImmutable $momento, ?DateTimeImmutable $ate): self
+    {
+        if ($this->fimEm !== null && ($ate === null || $this->fimEm < $ate)) {
+            $ate = $this->fimEm;
+        }
+        $tipos = $this->tipos;
+        foreach ($tipos as &$tipo) {
+            if (strcasecmp($tipo['tipoId'], $tipoId) === 0) {
+                $tipo['periodosPreferencia'] = PreferenciaTemporal::alterar($this->periodosPreferencia($tipoId), $padrao, $momento, $ate);
+                $tipo['padrao'] = $padrao;
+            }
+        }
+        return new self(...array_replace(get_object_vars($this), ['tipos' => $tipos]));
+    }
+
     public function vigenteEm(DateTimeImmutable $momento): bool
     {
         return $this->inicioEm <= $momento && ($this->fimEm === null || $momento < $this->fimEm);
@@ -104,7 +137,11 @@ final readonly class EnderecoCliente
         if ($this->fimEm !== null && $fimEm > $this->fimEm) {
             throw new InvalidArgumentException('A substituição não pode prolongar a vigência anterior.');
         }
-        return new self(...array_replace(get_object_vars($this), ['fimEm' => $fimEm]));
+        $tipos = $this->tipos;
+        foreach ($tipos as &$tipo) {
+            $tipo['periodosPreferencia'] = PreferenciaTemporal::alterar($this->periodosPreferencia($tipo['tipoId']), false, $fimEm, null);
+        }
+        return new self(...array_replace(get_object_vars($this), ['fimEm' => $fimEm, 'tipos' => $tipos]));
     }
 
     private function identificarLocalidade(Localidade|string|null $localidade, string $nivel): ?string

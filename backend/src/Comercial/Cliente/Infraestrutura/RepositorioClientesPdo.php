@@ -110,7 +110,8 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                        SELECT jsonb_agg(to_jsonb(e) ORDER BY e.inicio_em, e.id)
                          FROM (
                              SELECT en.*, COALESCE((
-                                 SELECT jsonb_agg(jsonb_build_object('tipoId', et.tipo_endereco_id, 'padrao', et.padrao)
+                                 SELECT jsonb_agg(jsonb_build_object('tipoId', et.tipo_endereco_id, 'padrao', et.padrao,
+                                                                    'periodosPreferencia', json_preferencia_cliente(et.periodos_preferencia))
                                                   ORDER BY et.tipo_endereco_id)
                                    FROM cliente_endereco_tipo et
                                   WHERE (et.contratante_id, et.cliente_id, et.cliente_endereco_id) = (en.contratante_id, en.cliente_id, en.id)
@@ -123,7 +124,8 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                        SELECT jsonb_agg(to_jsonb(co) ORDER BY co.inicio_em, co.id)
                          FROM (
                              SELECT ct.*, COALESCE((
-                                 SELECT jsonb_agg(to_jsonb(t) || jsonb_build_object('principal', vt.principal) ORDER BY t.id)
+                                 SELECT jsonb_agg(to_jsonb(t) || jsonb_build_object('principal', vt.principal,
+                                                 'periodosPreferencia', json_preferencia_cliente(vt.periodos_preferencia)) ORDER BY t.id)
                                    FROM cliente_contato_tipo vt
                                    JOIN tipo_contato t ON (t.contratante_id, t.id) = (vt.contratante_id, vt.tipo_contato_id)
                                   WHERE (vt.contratante_id, vt.cliente_id, vt.cliente_contato_id) = (ct.contratante_id, ct.cliente_id, ct.id)
@@ -321,8 +323,8 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
         $this->pdo->prepare('DELETE FROM cliente_endereco_tipo WHERE contratante_id = :contratante AND cliente_id = :cliente')
             ->execute($base);
         $inserirTipo = $this->pdo->prepare(
-            'INSERT INTO cliente_endereco_tipo (contratante_id, cliente_id, cliente_endereco_id, tipo_endereco_id, padrao)
-             VALUES (:contratante, :cliente, :endereco, :tipo, :padrao)',
+            'INSERT INTO cliente_endereco_tipo (contratante_id, cliente_id, cliente_endereco_id, tipo_endereco_id, padrao, periodos_preferencia)
+             VALUES (:contratante, :cliente, :endereco, :tipo, :padrao, periodos_preferencia_cliente(CAST(:periodos AS jsonb)))',
         );
         foreach ($cliente->enderecos() as $endereco) {
             $comando->execute([
@@ -353,6 +355,7 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                     'endereco' => $endereco->id,
                     'tipo' => $tipo['tipoId'],
                     'padrao' => $tipo['padrao'] ? 'true' : 'false',
+                    'periodos' => json_encode($endereco->periodosPreferencia($tipo['tipoId']), JSON_THROW_ON_ERROR),
                 ]);
             }
         }
@@ -381,8 +384,8 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
         );
         $inserirTipo = $this->pdo->prepare(
             'INSERT INTO cliente_contato_tipo (
-                contratante_id, cliente_id, cliente_contato_id, tipo_contato_id, principal
-             ) VALUES (:contratante, :cliente, :contato, :tipo, :principal)',
+                contratante_id, cliente_id, cliente_contato_id, tipo_contato_id, principal, periodos_preferencia
+             ) VALUES (:contratante, :cliente, :contato, :tipo, :principal, periodos_preferencia_cliente(CAST(:periodos AS jsonb)))',
         );
         $apagarAplicativos = $this->pdo->prepare(
             'DELETE FROM cliente_contato_aplicativo
@@ -428,6 +431,7 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                 $inserirTipo->execute($base + [
                     'tipo' => $vinculo['tipo']->id,
                     'principal' => $vinculo['principal'] ? 'true' : 'false',
+                    'periodos' => json_encode($contato->periodosPreferencia($vinculo['tipo']->id), JSON_THROW_ON_ERROR),
                 ]);
             }
             foreach ($contato->aplicativos as $aplicativo) {
@@ -556,6 +560,7 @@ final readonly class RepositorioClientesPdo implements RepositorioClientes
                     $this->booleano($linha['ativo']),
                 ),
                 'principal' => $this->booleano($linha['principal']),
+                'periodosPreferencia' => $linha['periodosPreferencia'],
             ];
         }
 
