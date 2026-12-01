@@ -10,6 +10,7 @@ use Portal\Comercial\Cliente\Dominio\DocumentoCliente;
 use Portal\Comercial\Cliente\Dominio\EnderecoCliente;
 use Portal\Comercial\Cliente\Dominio\FiltroClientes;
 use Portal\Comercial\Cliente\Dominio\SituacaoCliente;
+use Portal\Comercial\Cliente\Dominio\ServicoContatosCliente;
 use Portal\Comercial\Cliente\Dominio\TipoContato;
 use Portal\Comercial\Cliente\Dominio\TipoDocumento;
 use Portal\Comercial\Cliente\Infraestrutura\RepositorioClientesPdo;
@@ -195,4 +196,70 @@ return static function (SuiteCore $suite): void {
             igual(0, $banco->query("SELECT count(*) FROM cliente WHERE id = '{$clienteId}'")->fetchColumn());
         });
     });
+
+    $suite->adicionar('Repositório troca o contato principal sem violar a unicidade transitória', static function (): void {
+        testarPersistenciaCliente(static function (PDO $banco): void {
+            $ids = prepararPersistenciaCliente($banco);
+            $clienteId = uuidPersistenciaCliente($banco);
+            $cliente = Cliente::criar(
+                $clienteId,
+                $ids['contratante'],
+                $ids['unidade'],
+                'Principal',
+                'Principal Ltda',
+                SituacaoCliente::criar($ids['situacao_ativa'], 'ativo', 'ativo'),
+            );
+            $tipo = new TipoContato($ids['tipo_contato'], $ids['contratante'], 'fiscal', 'Fiscal', true);
+            $aplicativo = new AplicativoComunicacao($ids['aplicativo'], $ids['contratante'], 'email', 'E-mail', true);
+            $inicio = new DateTimeImmutable('2026-01-01T00:00:00Z');
+            $novoPrincipalId = '11111111-1111-4111-8111-111111111111';
+            $antigoPrincipalId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+            $cliente->adicionarContato(new ContatoCliente(
+                $novoPrincipalId,
+                $ids['contratante'],
+                $clienteId,
+                'email',
+                'novo@cliente.test',
+                $inicio,
+                null,
+                'portal',
+                [['tipo' => $tipo, 'principal' => false]],
+                [$aplicativo],
+            ));
+            $cliente->adicionarContato(new ContatoCliente(
+                $antigoPrincipalId,
+                $ids['contratante'],
+                $clienteId,
+                'email',
+                'antigo@cliente.test',
+                $inicio,
+                null,
+                'portal',
+                [['tipo' => $tipo, 'principal' => true]],
+                [$aplicativo],
+            ));
+            $repositorio = new RepositorioClientesPdo($banco);
+            $repositorio->salvar($cliente);
+
+            $carregado = $repositorio->obter($ids['contratante'], $clienteId);
+            $atualizados = (new ServicoContatosCliente())->definirPrincipal(
+                $carregado->contatos(),
+                $novoPrincipalId,
+                $ids['tipo_contato'],
+            );
+            foreach ($atualizados as $contato) {
+                $carregado->atualizarContato($contato);
+            }
+            $repositorio->salvar($carregado);
+
+            $persistido = $repositorio->obter($ids['contratante'], $clienteId);
+            $porId = [];
+            foreach ($persistido->contatos() as $contato) {
+                $porId[$contato->id] = $contato;
+            }
+            igual(true, $porId[$novoPrincipalId]->ehPrincipal($ids['tipo_contato']));
+            igual(false, $porId[$antigoPrincipalId]->ehPrincipal($ids['tipo_contato']));
+        });
+    });
+
 };
