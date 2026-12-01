@@ -102,6 +102,11 @@ class _AplicacaoAdministracaoState extends State<AplicacaoAdministracao> with Wi
         aoBloquear: () => _gestor.bloquear(escopo),
         remoto: ClienteApiClientes(clienteHttp: widget.clienteHttp, enderecoBase: sessao.origem,
           tokenAcesso: () => _gestor.tokenPara(escopo), unidadeId: sessao.unidadeId));
+      if (repositorio.bloqueado) {
+        await fecharBaseLocalClientes(base);
+        if (mounted && _gestor.atual?.escopo == escopo) _gestor.bloquear(escopo);
+        return;
+      }
       setState(() { _base = base; _controle = ControladorClientes(repositorio); _erroBase = null; });
     } catch (_) {
       if (mounted && _gestor.atual?.escopo == sessao.escopo) {

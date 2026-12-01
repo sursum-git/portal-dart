@@ -29,8 +29,21 @@ final class RepositorioClientes {
   Future<void>? _envio;
   bool ultimoEnvioConfirmado = false;
   bool get usaDelta => _remoto is FonteDeltaClientes;
-  bool get bloqueado => _bloqueado || !(sessaoValida?.call() ?? true);
-  void bloquear() { if (_bloqueado) return; _bloqueado = true; aoBloquear?.call(); }
+  static const _marcaRevogacao = RegistroLocal(
+    entidade: 'sessao_clientes', id: 'revogada', versao: 1, dados: {'revogada': true},
+  );
+  bool get bloqueado => _bloqueado || !(sessaoValida?.call() ?? true) ||
+    _baseLocal.obter(_marcaRevogacao.entidade, _marcaRevogacao.id) != null;
+
+  Future<void> _revogar() async {
+    if (_bloqueado) return;
+    _bloqueado = true;
+    try {
+      await _baseLocal.transacionar(() => _baseLocal.salvar(_marcaRevogacao));
+    } finally {
+      aoBloquear?.call();
+    }
+  }
   void _autorizar() {
     if (bloqueado) throw const FalhaClienteRemoto(403, 'Sessão bloqueada.');
   }
@@ -56,7 +69,7 @@ final class RepositorioClientes {
     _autorizar();
     try { final valor = await acao(); _autorizar(); return valor; }
     on FalhaClienteRemoto catch (e) {
-      if (e.status == 401 || e.status == 403) bloquear();
+      if ((e.status == 401 || e.status == 403) && (sessaoValida?.call() ?? true)) await _revogar();
       rethrow;
     }
   }

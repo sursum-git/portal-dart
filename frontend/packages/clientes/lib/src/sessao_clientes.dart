@@ -29,14 +29,14 @@ final class GestorSessaoClientes extends ChangeNotifier {
   final ProvedorSessaoClientes fonte;
   final DateTime Function() _agora;
   SessaoClientes? _atual;
-  String? _revogado;
+  final _revogados = <String>{};
   Timer? _expiracao;
   int _geracao = 0;
   bool _encerrado = false;
   SessaoClientes? get atual => _atual?.valida(_agora()) == true ? _atual : null;
   void bloquear(String escopo) {
     if (_atual?.escopo != escopo) return;
-    _revogado = escopo;
+    _revogados.add(escopo);
     _geracao++;
     _definir(null);
   }
@@ -51,7 +51,7 @@ final class GestorSessaoClientes extends ChangeNotifier {
         if (credencial?.escopo != anterior) credencial = null;
       }
       if (geracao != _geracao || _encerrado) return;
-      _definir(credencial != null && credencial.valida(_agora()) && credencial.escopo != _revogado
+      _definir(credencial != null && credencial.valida(_agora()) && !_revogados.contains(credencial.escopo)
         ? credencial : null);
     } catch (_) {
       if (geracao == _geracao && !_encerrado) _definir(null);
