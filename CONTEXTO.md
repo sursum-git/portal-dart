@@ -1,6 +1,6 @@
 # Índice de contexto do portal-dart
 
-**Atualizado em:** 01/12/2026 06h (Fortaleza)
+**Atualizado em:** 01/12/2026 08h (Fortaleza)
 **Regra de manutenção:** todo chat/agente deste projeto deve ler este arquivo antes de trabalhar e atualizá-lo depois de qualquer mudança relevante. Ver `AGENTS.md`.
 
 ## Objetivo do projeto
@@ -17,7 +17,7 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Suíte cumulativa | Validada no GitHub Actions. 57 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #5](https://github.com/sursum-git/portal-dart/actions/runs/46557336366) |
 | Tema visual | Publicação, troca automática e reversão validadas | `docs/validacoes/fase-0.md` |
 | Fase 8 | Aberta; desenho e planos técnicos de Cliente concluídos | `docs/validacoes/fase-8.md` |
-| Código comercial da fase 8 | Task 1 do Bloco A implementada e validada no PostgreSQL local e no GitHub Actions com PostgreSQL 17 | `backend/migrations/009_criar_cliente.sql`, `contratos/openapi/clientes.yaml` e [GitHub Actions #7](https://github.com/sursum-git/portal-dart/actions/runs/46633583852) |
+| Código comercial da fase 8 | Tasks 1 e 2 do Bloco A implementadas; esquema/contrato validados no PostgreSQL 17 e domínio validado localmente | `backend/migrations/009_criar_cliente.sql`, `backend/src/Comercial/Cliente/Dominio` e [GitHub Actions #7](https://github.com/sursum-git/portal-dart/actions/runs/46633583852) |
 | Git local | Commit-base `9d74618`; branch isolada `feature/cliente-fase-8` | `work/portal-dart-source/.worktrees/cliente-fase-8` |
 | GitHub público | Base inicial publicada na branch `main`; README automático substituído pelo README do projeto | `https://github.com/sursum-git/portal-dart` |
 
@@ -99,7 +99,9 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - O contrato `contratos/openapi/clientes.yaml` define o cadastro, as unidades, os documentos, os endereços, os contatos e a consulta de catálogos. Os testes em `backend/tests/Cliente` entram na regressão existente e têm execução focada em `backend/tests/executar_cliente.php`.
 - As nove migrações foram aplicadas e reaplicadas em PostgreSQL 18.3 isolado. Uma auditoria anterior foi preservada. A subsuíte de Cliente passou com 6 testes e a regressão cumulativa com 27, ambos sem falhas.
 - A execução #7 do GitHub Actions validou a Task 1 no commit remoto `7b4a6a3`. O job `suite` concluiu com sucesso no PostgreSQL 17, executou a suíte cumulativa, publicou os XML JUnit e apresentou os resultados sem falhas. [GitHub Actions #7](https://github.com/sursum-git/portal-dart/actions/runs/46633583852)
+- A Task 2 modelou `Cliente`, `ClienteUnidade`, `SituacaoCliente` e `DadosClienteIncompletos`. A criação normal exige UUIDs e nomes válidos; a recepção parcial nasce incompleta; o Cliente é pesquisável no contratante, habilitado por unidade e só opera onde a situação efetiva permitir. Código ERP e situação da unidade prevalecem sobre os padrões.
+- Os oito testes portáteis do domínio passaram, assim como os 20 testes do core e o teste da infraestrutura da suíte. A subsuíte completa de Cliente ficou pendente do GitHub Actions porque Docker/PostgreSQL locais estavam indisponíveis durante esta execução; não há validação humana marcada como concluída.
 
 ## Próximo passo
 
-Implementar o domínio de Cliente, unidade e situação na Task 2 do Bloco A.
+Implementar documentos, máscaras e vigências na Task 3 do Bloco A, depois que a Task 2 passar pela revisão e pelo GitHub Actions.
