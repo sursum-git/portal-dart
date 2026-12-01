@@ -1,0 +1,47 @@
+openapi: 3.1.0
+info:
+  title: Portal de Vendas - Diagn�stico
+  version: 0.1.0
+  description: >-
+    Contrato do diagn�stico t�cnico p�blico da API. A resposta n�o pode conter
+    segredos, senhas, cadeias de conex�o ou vari�veis de ambiente.
+paths:
+  /api/diagnostico:
+    get:
+      operationId: consultarDiagnostico
+      summary: Consulta o estado t�cnico m�nimo da API
+      parameters:
+        - in: header
+          name: X-Correlacao
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: >-
+            Identificador usado para correlacionar logs e suporte. A API gera um
+            UUID quando o cabe�alho estiver ausente ou inv�lido.
+      responses:
+        '200':
+          description: API dispon�vel
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Diagnostico'
+components:
+  schemas:
+    Diagnostico:
+      type: object
+      additionalProperties: false
+      required:
+        - situacao
+        - versaoAplicacao
+        - correlacao
+      properties:
+        situacao:
+          type: string
+          enum: [ok]
+        versaoAplicacao:
+          type: string
+        correlacao:
+          type: string
+          format: uuid

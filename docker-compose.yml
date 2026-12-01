@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-portal}
+      POSTGRES_USER: ${POSTGRES_USER:-portal}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD obrigatoria}
+    volumes:
+      - postgres_dados:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-portal} -d ${POSTGRES_DB:-portal}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--requirepass", "${VALKEY_PASSWORD:?VALKEY_PASSWORD obrigatoria}"]
+    volumes:
+      - valkey_dados:/data
+
+  backend:
+    build:
+      context: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_started
+    environment:
+      AMBIENTE: ${AMBIENTE:-local}
+      APP_SECRET: ${APP_SECRET:?APP_SECRET obrigatoria}
+      SENHA_BANCO: ${SENHA_BANCO:?SENHA_BANCO obrigatoria}
+      BANCO_HOST: postgres
+      BANCO_PORTA: 5432
+      BANCO_NOME: ${POSTGRES_DB:-portal}
+      BANCO_USUARIO: ${POSTGRES_USER:-portal}
+      BANCO_SENHA: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD obrigatoria}
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./backend:/aplicacao
+
+volumes:
+  postgres_dados:
+  valkey_dados:

@@ -1,0 +1,76 @@
+openapi: 3.1.0
+info:
+  title: Portal de Vendas - Tema visual
+  version: 0.1.0
+paths:
+  /api/temas-visuais/{codigo}:
+    get:
+      operationId: consultarTemaVisualPublicado
+      summary: Consulta a vers�o publicada de um tema visual
+      parameters:
+        - in: path
+          name: codigo
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+      responses:
+        '200':
+          description: Tema publicado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemaVisualPublicado'
+        '404':
+          description: Tema n�o encontrado
+components:
+  schemas:
+    TemaVisualPublicado:
+      type: object
+      additionalProperties: false
+      required:
+        - codigo
+        - versao
+        - tokens
+      properties:
+        codigo:
+          type: string
+        versao:
+          type: integer
+          minimum: 1
+        tokens:
+          type: object
+          additionalProperties: false
+          required:
+            - primaria
+            - superficie
+            - textoPrimario
+            - acaoPerigosa
+            - raioPequeno
+            - raioMedio
+            - espacamentoPequeno
+            - espacamentoMedio
+            - elevacaoCartao
+          properties:
+            primaria:
+              type: string
+              pattern: '^#[0-9A-Fa-f]{6}$'
+            superficie:
+              type: string
+              pattern: '^#[0-9A-Fa-f]{6}$'
+            textoPrimario:
+              type: string
+              pattern: '^#[0-9A-Fa-f]{6}$'
+            acaoPerigosa:
+              type: string
+              pattern: '^#[0-9A-Fa-f]{6}$'
+            raioPequeno:
+              type: number
+            raioMedio:
+              type: number
+            espacamentoPequeno:
+              type: number
+            espacamentoMedio:
+              type: number
+            elevacaoCartao:
+              type: number

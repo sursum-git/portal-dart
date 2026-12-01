@@ -1,0 +1,45 @@
+name: Valida��o
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, pdo_sqlite
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - run: php tests/executar_core.php
+      - run: vendor/bin/phpunit tests
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get && flutter test
+        working-directory: frontend/packages/componentes_visuais
+      - run: flutter pub get && flutter analyze
+        working-directory: frontend/apps/administracao
+      - run: flutter pub get && flutter test
+        working-directory: frontend/packages/sincronizacao_offline
+
+  contratos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes @redocly/cli@latest lint contratos/openapi/diagnostico.yaml contratos/openapi/tema-visual.yaml contratos/openapi/core-capacidades.yaml

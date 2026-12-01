@@ -1,0 +1,13 @@
+name: sincronizacao_offline
+description: Protocolo local e fila offline do portal comercial.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: '>=3.14.0 <4.0.0'
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+

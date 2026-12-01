@@ -1,0 +1,24 @@
+{
+  "name": "portal-dart/backend",
+  "description": "Nucleo empresarial da plataforma comercial",
+  "license": "proprietary",
+  "type": "project",
+  "require": {
+    "php": "^8.4"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^12.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "Portal\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Testes\\": "tests/"
+    }
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}

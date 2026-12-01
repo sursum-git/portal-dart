@@ -1,0 +1,53 @@
+openapi: 3.1.0
+info:
+  title: Capacidades do core
+  version: 1.0.0
+paths:
+  /api/core/capacidades:
+    get:
+      operationId: consultarCapacidadesCore
+      summary: Informa a prontid�o t�cnica das Fases 0 a 7
+      responses:
+        '200':
+          description: Capacidades dispon�veis para a valida��o conjunta
+          headers:
+            X-Correlacao:
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapacidadesCore'
+components:
+  schemas:
+    CapacidadesCore:
+      type: object
+      required: [situacao, correlacao, migracaoComercial, fases]
+      properties:
+        situacao:
+          const: ok
+        correlacao:
+          type: string
+          format: uuid
+        migracaoComercial:
+          const: adiada_para_fase_8
+        fases:
+          type: array
+          minItems: 8
+          maxItems: 8
+          items:
+            type: object
+            required: [numero, capacidade, situacaoTecnica, validacaoHumana]
+            properties:
+              numero:
+                type: integer
+                minimum: 0
+                maximum: 7
+              capacidade:
+                type: string
+              situacaoTecnica:
+                const: pronta_tecnicamente
+              validacaoHumana:
+                const: aguardando_validacao_conjunta
+

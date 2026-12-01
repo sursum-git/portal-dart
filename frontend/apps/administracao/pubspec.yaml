@@ -1,0 +1,22 @@
+name: administracao
+description: Pré-visualização inicial do tema visual da plataforma.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  componentes_visuais:
+    path: ../../packages/componentes_visuais
+  flutter:
+    sdk: flutter
+  http: ^1.5.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

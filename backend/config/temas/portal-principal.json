@@ -1,0 +1,11 @@
+{
+  "primaria": "#0057B8",
+  "superficie": "#FFFFFF",
+  "textoPrimario": "#172033",
+  "acaoPerigosa": "#B3261E",
+  "raioPequeno": 6,
+  "raioMedio": 14,
+  "espacamentoPequeno": 8,
+  "espacamentoMedio": 16,
+  "elevacaoCartao": 1
+}
