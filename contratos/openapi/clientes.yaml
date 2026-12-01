@@ -111,7 +111,6 @@ paths:
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
         '409': {$ref: '#/components/responses/erroConflito'}
-        '422': {$ref: '#/components/responses/erroValidacao'}
   /api/clientes/{id}/unidades:
     parameters:
       - {$ref: '#/components/parameters/ClienteId'}
@@ -182,7 +181,6 @@ paths:
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
         '409': {$ref: '#/components/responses/erroConflito'}
-        '422': {$ref: '#/components/responses/erroValidacao'}
   /api/clientes/{id}/enderecos:
     parameters:
       - {$ref: '#/components/parameters/ClienteId'}
@@ -303,7 +301,6 @@ paths:
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
         '409': {$ref: '#/components/responses/erroConflito'}
-        '422': {$ref: '#/components/responses/erroValidacao'}
   /api/clientes/{id}/{colecao}/{registroId}/substituicoes:
     parameters:
       - {$ref: '#/components/parameters/ClienteId'}
@@ -332,7 +329,6 @@ paths:
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
         '409': {$ref: '#/components/responses/erroConflito'}
-        '422': {$ref: '#/components/responses/erroValidacao'}
   /api/clientes/catalogos/situacoes:
     get:
       operationId: listarCatalogoSituacoesCliente
