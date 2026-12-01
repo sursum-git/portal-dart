@@ -1,0 +1,245 @@
+openapi: 3.1.0
+info:
+  title: Portal de Vendas - Integração de Clientes
+  version: 0.1.0
+  description: Entrada e acompanhamento da sincronização bidirecional de Clientes com ERP.
+  license:
+    name: Proprietária
+servers:
+  - url: http://localhost:8080
+security:
+  - tokenAcesso: []
+paths:
+  /api/integracoes/erp/clientes:
+    post:
+      operationId: receberClienteErp
+      summary: Recebe uma criação ou alteração de Cliente enviada pelo ERP
+      parameters:
+        - {$ref: '#/components/parameters/Idempotencia'}
+        - {$ref: '#/components/parameters/Correlacao'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EntradaClienteErp'}
+      responses:
+        '202':
+          description: Mensagem recebida, repetida ou encaminhada para conflito/vínculo manual
+          headers:
+            X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ResultadoRecepcaoCliente'}
+        '400': {$ref: '#/components/responses/ErroRequisicao'}
+        '401': {$ref: '#/components/responses/ErroAutenticacao'}
+        '403': {$ref: '#/components/responses/ErroPermissao'}
+        '409': {$ref: '#/components/responses/ErroConflito'}
+        '422': {$ref: '#/components/responses/ErroValidacao'}
+  /api/clientes/{id}/integracoes:
+    get:
+      operationId: consultarIntegracoesCliente
+      summary: Consulta vínculos, mensagens, tentativas e conflitos de um Cliente
+      parameters:
+        - {$ref: '#/components/parameters/ClienteId'}
+        - {$ref: '#/components/parameters/UnidadeId'}
+        - {$ref: '#/components/parameters/Correlacao'}
+      responses:
+        '200':
+          description: Histórico técnico da integração do Cliente
+          headers:
+            X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ItemIntegracaoCliente'}
+        '401': {$ref: '#/components/responses/ErroAutenticacao'}
+        '403': {$ref: '#/components/responses/ErroPermissao'}
+        '404': {$ref: '#/components/responses/ErroNaoEncontrado'}
+  /api/conflitos-sincronizacao-clientes:
+    get:
+      operationId: listarConflitosSincronizacaoClientes
+      summary: Lista conflitos de sincronização visíveis para a unidade
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeId'}
+        - {$ref: '#/components/parameters/Correlacao'}
+        - name: situacao
+          in: query
+          schema:
+            type: string
+            enum: [aberto, resolvido_portal, resolvido_erp, resolvido_informado, cancelado]
+      responses:
+        '200':
+          description: Conflitos encontrados
+          headers:
+            X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ConflitoSincronizacaoCliente'}
+        '400': {$ref: '#/components/responses/ErroRequisicao'}
+        '401': {$ref: '#/components/responses/ErroAutenticacao'}
+        '403': {$ref: '#/components/responses/ErroPermissao'}
+  /api/conflitos-sincronizacao-clientes/{id}/resolucao:
+    post:
+      operationId: resolverConflitoSincronizacaoCliente
+      summary: Resolve explicitamente um conflito entre portal e ERP
+      parameters:
+        - {$ref: '#/components/parameters/ConflitoId'}
+        - {$ref: '#/components/parameters/Correlacao'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ResolucaoConflitoCliente'}
+      responses:
+        '200':
+          description: Conflito resolvido e nova versão registrada
+          headers:
+            X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConflitoSincronizacaoCliente'}
+        '400': {$ref: '#/components/responses/ErroRequisicao'}
+        '401': {$ref: '#/components/responses/ErroAutenticacao'}
+        '403': {$ref: '#/components/responses/ErroPermissao'}
+        '404': {$ref: '#/components/responses/ErroNaoEncontrado'}
+        '409': {$ref: '#/components/responses/ErroConflito'}
+        '422': {$ref: '#/components/responses/ErroValidacao'}
+components:
+  securitySchemes:
+    tokenAcesso:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  headers:
+    Correlacao:
+      description: Correlação da operação de ponta a ponta
+      schema: {type: string, format: uuid}
+  parameters:
+    Idempotencia:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: {type: string, minLength: 1, maxLength: 190}
+    Correlacao:
+      name: X-Correlacao
+      in: header
+      required: true
+      schema: {type: string, format: uuid}
+    UnidadeId:
+      name: unidadeId
+      in: query
+      required: true
+      schema: {type: string, format: uuid}
+    ClienteId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ConflitoId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    ErroRequisicao:
+      description: Requisição inválida
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Erro'}
+    ErroAutenticacao:
+      description: Autenticação necessária
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Erro'}
+    ErroPermissao:
+      description: Acesso não autorizado
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Erro'}
+    ErroNaoEncontrado:
+      description: Recurso não encontrado
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Erro'}
+    ErroConflito:
+      description: Chave idempotente divergente, conflito resolvido ou versão vencida
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Erro'}
+    ErroValidacao:
+      description: Conteúdo incompatível com as regras de integração
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Erro'}
+  schemas:
+    EntradaClienteErp:
+      type: object
+      required: [sistema, unidadeId, codigoExterno, campos]
+      properties:
+        sistema: {type: string, minLength: 1, maxLength: 120}
+        unidadeId: {type: string, format: uuid}
+        codigoExterno: {type: string, minLength: 1, maxLength: 190}
+        correlacaoCriacao: {type: [string, 'null'], format: uuid}
+        cnpj: {type: [string, 'null'], maxLength: 20}
+        versaoErp: {type: integer, format: int64, minimum: 0}
+        campos:
+          type: object
+          additionalProperties: true
+    ResultadoRecepcaoCliente:
+      type: object
+      required: [situacao, mensagemId]
+      properties:
+        situacao:
+          type: string
+          enum: [aplicado, repetido, conflito, vinculo_manual, rejeitado]
+        mensagemId: {type: string, format: uuid}
+        clienteId: {type: [string, 'null'], format: uuid}
+        conflitos:
+          type: array
+          items: {$ref: '#/components/schemas/ConflitoSincronizacaoCliente'}
+    ItemIntegracaoCliente:
+      type: object
+      required: [id, sistema, direcao, situacao, correlacao, ocorridoEm]
+      properties:
+        id: {type: string, format: uuid}
+        sistema: {type: string}
+        direcao: {type: string, enum: [entrada, saida]}
+        situacao: {type: string}
+        correlacao: {type: string, format: uuid}
+        ocorridoEm: {type: string, format: date-time}
+    ConflitoSincronizacaoCliente:
+      type: object
+      required: [id, clienteId, unidadeId, campo, valorBase, valorPortal, valorErp, situacao, abertoEm]
+      properties:
+        id: {type: string, format: uuid}
+        clienteId: {type: string, format: uuid}
+        unidadeId: {type: string, format: uuid}
+        campo: {type: string}
+        valorBase: {}
+        valorPortal: {}
+        valorErp: {}
+        situacao:
+          type: string
+          enum: [aberto, resolvido_portal, resolvido_erp, resolvido_informado, cancelado]
+        abertoEm: {type: string, format: date-time}
+        resolvidoEm: {type: [string, 'null'], format: date-time}
+    ResolucaoConflitoCliente:
+      type: object
+      required: [estrategia, unidadeId, versaoCliente]
+      properties:
+        estrategia:
+          type: string
+          enum: [portal, erp, informado]
+        unidadeId: {type: string, format: uuid}
+        versaoCliente: {type: integer, format: int64, minimum: 1}
+        valorInformado: {}
+    Erro:
+      type: object
+      required: [codigo, mensagem, correlacao]
+      properties:
+        codigo: {type: string}
+        mensagem: {type: string}
+        correlacao: {type: string, format: uuid}
