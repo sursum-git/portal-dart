@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Portal\Comercial\Cliente\Aplicacao;
 
+use DateTimeImmutable;
 use InvalidArgumentException;
 use OutOfBoundsException;
 use PDO;
@@ -103,24 +104,19 @@ final readonly class ServicoClientes
         string $id,
         array $dados,
         MetadadosOperacao $metadados,
+        int $versaoEsperada,
     ): array {
         $contratante = $contexto->contratanteId;
         $this->exigir($contexto, 'manter_catalogo', $contratante, $unidadeId);
 
-        return $this->transacionar(function () use ($contexto, $contratante, $catalogo, $id, $dados, $metadados): array {
-            try {
-                [$antes, $depois] = (new CatalogoClientesPdo($this->pdo))->salvar($contratante, $catalogo, $id, $dados);
-            } catch (PDOException $erro) {
-                if ($erro->getCode() === '23503') {
-                    throw new AcessoNegado('Operação não autorizada.');
-                }
-                throw $erro;
-            }
+        return $this->transacionar(function () use ($contexto, $contratante, $catalogo, $id, $dados, $metadados, $versaoEsperada): array {
             $tipo = 'catalogo_cliente/' . $catalogo;
-            $versao = $this->auditoria->ultimaVersao($contratante, $tipo, $id);
-            $this->auditoria->registrar($contexto, $tipo, $id, $versao, $versao + 1, $antes, $depois, $metadados);
+            [$antes, $depois] = (new CatalogoClientesPdo($this->pdo, $this->auditoria))->salvar(
+                $contratante, $catalogo, $id, $dados, $versaoEsperada,
+            );
+            $this->auditoria->registrar($contexto, $tipo, $id, $versaoEsperada, $versaoEsperada + 1, $antes, $depois, $metadados);
 
-            return $depois;
+            return $depois + ['versao' => $versaoEsperada + 1];
         });
     }
 
@@ -335,6 +331,24 @@ final readonly class ServicoClientes
             });
     }
 
+    public function definirContatoPrincipal(
+        ContextoAcesso $contexto,
+        string $clienteId,
+        string $unidadeId,
+        int $versaoEsperada,
+        string $contatoId,
+        string $tipoId,
+        MetadadosOperacao $metadados,
+    ): Cliente {
+        return $this->modificar($contexto, $clienteId, $unidadeId, $versaoEsperada, 'alterar', $metadados,
+            static function (Cliente $cliente) use ($contatoId, $tipoId): void {
+                $contatos = (new ServicoContatosCliente())->definirPrincipal($cliente->contatos(), $contatoId, $tipoId);
+                foreach ($contatos as $contato) {
+                    $cliente->atualizarContato($contato);
+                }
+            });
+    }
+
     public function definirEnderecoPadrao(
         ContextoAcesso $contexto,
         string $clienteId,
@@ -347,7 +361,11 @@ final readonly class ServicoClientes
         return $this->modificar($contexto, $clienteId, $unidadeId, $versaoEsperada, 'alterar', $metadados,
             static function (Cliente $cliente) use ($enderecoId, $tipoId): void {
                 $vinculos = [];
+                $momento = new DateTimeImmutable();
                 foreach ($cliente->enderecos() as $endereco) {
+                    if (!$endereco->vigenteEm($momento)) {
+                        continue;
+                    }
                     foreach ($endereco->tipos as $tipo) {
                         $vinculos[] = $tipo + ['contratanteId' => $endereco->contratanteId,
                             'clienteId' => $endereco->clienteId, 'enderecoId' => $endereco->id];

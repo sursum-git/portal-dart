@@ -94,6 +94,11 @@ final readonly class EnderecoCliente
         return new self(...array_replace(get_object_vars($this), $alteracoes));
     }
 
+    public function vigenteEm(DateTimeImmutable $momento): bool
+    {
+        return $this->inicioEm <= $momento && ($this->fimEm === null || $momento < $this->fimEm);
+    }
+
     public function encerrarEm(DateTimeImmutable $fimEm): self
     {
         if ($this->fimEm !== null && $fimEm > $this->fimEm) {
