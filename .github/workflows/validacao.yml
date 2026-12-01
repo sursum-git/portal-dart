@@ -5,41 +5,35 @@ on:
   push:
     branches: [main]
 
-jobs:
-  backend:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          extensions: pdo_pgsql, pdo_sqlite
-      - run: composer install --prefer-dist --no-interaction --no-progress
-      - run: php tests/executar_core.php
-      - run: vendor/bin/phpunit tests
+permissions:
+  contents: read
 
-  frontend:
+jobs:
+  suite:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - run: flutter pub get && flutter test
-        working-directory: frontend/packages/componentes_visuais
-      - run: flutter pub get && flutter analyze
-        working-directory: frontend/apps/administracao
-      - run: flutter pub get && flutter test
-        working-directory: frontend/packages/sincronizacao_offline
-
-  contratos:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npx --yes @redocly/cli@latest lint contratos/openapi/diagnostico.yaml contratos/openapi/tema-visual.yaml contratos/openapi/core-capacidades.yaml
+      - name: Executar suíte cumulativa
+        shell: pwsh
+        run: ./scripts/validar-cliente-bloco-a.ps1
+      - name: Publicar XML JUnit
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: relatorios-junit
+          path: outputs/testes/*.xml
+          if-no-files-found: ignore
+      - name: Apresentar resultados JUnit
+        uses: mikepenz/action-junit-report@v6
+        if: always()
+        with:
+          report_paths: outputs/testes/*.xml
+          annotate_only: true
+          detailed_summary: true
+          fail_on_parse_error: true

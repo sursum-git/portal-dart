@@ -6,6 +6,9 @@ publish_to: none
 environment:
   sdk: '>=3.14.0 <4.0.0'
 
+dependencies:
+  sqlite3: ^3.9.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

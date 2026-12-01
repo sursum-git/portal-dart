@@ -3,6 +3,9 @@
     <testsuites>
         <testsuite name="backend">
             <directory>tests</directory>
+            <exclude>tests/Core</exclude>
+            <exclude>tests/Suite</exclude>
+            <exclude>tests/Cliente</exclude>
         </testsuite>
     </testsuites>
 </phpunit>

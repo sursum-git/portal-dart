@@ -30,6 +30,7 @@ services:
     environment:
       AMBIENTE: ${AMBIENTE:-local}
       APP_SECRET: ${APP_SECRET:?APP_SECRET obrigatoria}
+      PROXIES_CONFIAVEIS: ${PROXIES_CONFIAVEIS:-}
       SENHA_BANCO: ${SENHA_BANCO:?SENHA_BANCO obrigatoria}
       BANCO_HOST: postgres
       BANCO_PORTA: 5432

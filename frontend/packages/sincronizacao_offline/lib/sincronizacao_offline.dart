@@ -1,5 +1,8 @@
 library;
 
+export 'src/base_local_sqlite_stub.dart'
+    if (dart.library.io) 'src/base_local_sqlite_nativo.dart';
+
 import 'dart:math';
 
 enum TipoOperacaoLocal { criar, alterar, excluir }
@@ -68,24 +71,62 @@ final class OperacaoLocal {
   final Map<String, Object?> dados;
 }
 
+abstract interface class ArmazenamentoOperacoesOffline {
+  List<OperacaoLocal> listarOperacoes();
+  void salvarOperacao(OperacaoLocal operacao);
+  void removerOperacao(String operacaoId);
+}
+
 final class FilaOperacoesOffline {
+  FilaOperacoesOffline({ArmazenamentoOperacoesOffline? armazenamento})
+    : _armazenamento = armazenamento;
+
+  final ArmazenamentoOperacoesOffline? _armazenamento;
   final Map<String, OperacaoLocal> _operacoes = {};
 
-  List<OperacaoLocal> get pendentes => List.unmodifiable(_operacoes.values);
+  List<OperacaoLocal> get pendentes => List.unmodifiable(
+    _armazenamento?.listarOperacoes() ?? _operacoes.values,
+  );
 
   void adicionar(OperacaoLocal operacao) {
-    final existente = _operacoes[operacao.id];
+    final existente = pendentes.where((item) => item.id == operacao.id).firstOrNull;
     if (existente != null &&
         (existente.entidade != operacao.entidade ||
             existente.registroId != operacao.registroId ||
             existente.tipo != operacao.tipo ||
-            existente.versaoBase != operacao.versaoBase)) {
+            existente.versaoBase != operacao.versaoBase ||
+            !_mapasIguais(existente.dados, operacao.dados))) {
       throw StateError('UUID reutilizado para outra operação.');
     }
-    _operacoes.putIfAbsent(operacao.id, () => operacao);
+    if (existente != null) {
+      return;
+    }
+    if (_armazenamento != null) {
+      _armazenamento.salvarOperacao(operacao);
+    } else {
+      _operacoes[operacao.id] = operacao;
+    }
   }
 
-  void confirmar(String operacaoId) => _operacoes.remove(operacaoId);
+  void confirmar(String operacaoId) {
+    if (_armazenamento != null) {
+      _armazenamento.removerOperacao(operacaoId);
+    } else {
+      _operacoes.remove(operacaoId);
+    }
+  }
+
+  static bool _mapasIguais(Map<String, Object?> primeiro, Map<String, Object?> segundo) {
+    if (primeiro.length != segundo.length) {
+      return false;
+    }
+    for (final entrada in primeiro.entries) {
+      if (!segundo.containsKey(entrada.key) || segundo[entrada.key] != entrada.value) {
+        return false;
+      }
+    }
+    return true;
+  }
 }
 
 final class RegistroLocal {
@@ -128,6 +169,7 @@ final class LoteDeltaLocal {
 abstract interface class BaseLocal {
   int get cursor;
   RegistroLocal? obter(String entidade, String id);
+  List<RegistroLocal> listar(String entidade);
   void salvar(RegistroLocal registro);
   void excluir(String entidade, String id);
   void atualizarCursor(int cursor);
@@ -143,6 +185,12 @@ final class BaseLocalEmMemoria implements BaseLocal {
   @override
   RegistroLocal? obter(String entidade, String id) =>
       _registros['$entidade|$id'];
+
+  @override
+  List<RegistroLocal> listar(String entidade) => _registros.values
+      .where((registro) => registro.entidade == entidade)
+      .toList(growable: false)
+    ..sort((a, b) => a.id.compareTo(b.id));
 
   @override
   void salvar(RegistroLocal registro) {

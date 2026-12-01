@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'tokens_visuais.dart';
 
@@ -28,6 +28,7 @@ abstract final class TemaVisual {
     return ThemeData(
       useMaterial3: true,
       colorScheme: esquema,
+      extensions: <ThemeExtension<dynamic>>[tokens],
       fontFamily: tokens.familiaTipografica,
       cardTheme: CardThemeData(
         elevation: tokens.elevacaoCartao,

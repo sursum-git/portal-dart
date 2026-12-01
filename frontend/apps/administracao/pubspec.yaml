@@ -7,11 +7,16 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
+  clientes:
+    path: ../../packages/clientes
   componentes_visuais:
     path: ../../packages/componentes_visuais
   flutter:
     sdk: flutter
   http: ^1.5.0
+  material_ui: ^1.1.0
+  sincronizacao_offline:
+    path: ../../packages/sincronizacao_offline
 
 dev_dependencies:
   flutter_test:
