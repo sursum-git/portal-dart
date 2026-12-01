@@ -34,7 +34,7 @@ function Gravar-ResultadoSmoke([string[]]$Erros = @()) {
             $xml.WriteAttributeString('failures', $(if ($Erros.Count -gt 0) { '1' } else { '0' }))
             $xml.WriteAttributeString('skipped', '0')
             $xml.WriteStartElement('testcase')
-            $xml.WriteAttributeString('name', 'listar, criar e consultar Cliente autenticado')
+            $xml.WriteAttributeString('name', 'listar, criar, alterar e consultar Cliente autenticado')
             $xml.WriteAttributeString('classname', 'Cliente Bloco A - smoke HTTP')
             if ($Erros.Count -gt 0) {
                 $xml.WriteElementString('failure', ($Erros -join [Environment]::NewLine))
@@ -111,10 +111,20 @@ try {
         Exigir ($clienteCriado.id -eq $preparacao.clienteId) 'A criação retornou outro identificador de Cliente.'
         Exigir ($clienteCriado.versao -eq 1) 'A criação não iniciou o Cliente na versão 1.'
 
+        $edicao = @{ unidadeId = [string]$preparacao.unidadeId; versao = 1; codigoErpPadrao = 'SMOKE-1' } | ConvertTo-Json
+        $urlCliente = "${urlClientes}/$($preparacao.clienteId)"
+        $alteracao = Invoke-WebRequest -Uri $urlCliente -Method Patch -Headers $cabecalhos -ContentType 'application/json' -Body $edicao
+        Exigir ($alteracao.StatusCode -eq 200) 'A alteração cadastral não retornou HTTP 200.'
+        Exigir ([string]$alteracao.Headers['X-Versao'] -eq '2') 'A alteração não devolveu a versão 2.'
+        $repeticao = Invoke-WebRequest -Uri $urlCliente -Method Patch -Headers $cabecalhos -ContentType 'application/json' -Body $edicao -SkipHttpErrorCheck
+        Exigir ($repeticao.StatusCode -eq 409) 'A versão vencida deveria retornar HTTP 409.'
+
         $consulta = Invoke-WebRequest -UseBasicParsing -Uri "${urlClientes}/$($preparacao.clienteId)?unidadeId=$consultaUnidade" -Headers $cabecalhos
         Exigir ($consulta.StatusCode -eq 200) 'A consulta autenticada do Cliente não retornou HTTP 200.'
         $clienteConsultado = $consulta.Content | ConvertFrom-Json
         Exigir ($clienteConsultado.id -eq $preparacao.clienteId) 'A consulta não devolveu o Cliente criado.'
+
+        Exigir ($clienteConsultado.versao -eq 2 -and $clienteConsultado.codigoErpPadrao -eq 'SMOKE-1') 'A consulta não preservou a alteração cadastral.'
 
         $listaFinal = Invoke-WebRequest -UseBasicParsing -Uri "${urlClientes}?unidadeId=$consultaUnidade" -Headers $cabecalhos
         $clientes = ($listaFinal.Content | ConvertFrom-Json).itens

@@ -140,6 +140,14 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - O contrato `contratos/openapi/integracao-clientes.yaml` define entrada ERP, acompanhamento por Cliente, listagem e resolução explícita de conflitos, exigindo JWT, correlação e `Idempotency-Key`.
 - O ciclo começou com três falhas esperadas na execução #54 e concluiu verde na #57: 113 testes PHP próprios, 27 PHPUnit com 69 asserções e JUnit com 159 aprovados, zero ignorados e zero falhas. [GitHub Actions #54](https://github.com/sursum-git/portal-dart/actions/runs/46693304188) · [GitHub Actions #57](https://github.com/sursum-git/portal-dart/actions/runs/46695100088)
 
+### Reconciliação da revisão da Task 6 com o Bloco A
+
+- A revisão isolada em `10d9820` passou com 166 testes JUnit. A execução anterior do Bloco A passou com 156, incluindo o smoke HTTP. [Revisão isolada](https://github.com/sursum-git/portal-dart/actions/runs/46690388449) · [Bloco A antes da reconciliação](https://github.com/sursum-git/portal-dart/actions/runs/46691442776)
+- A numeração integrada mantém 009 para o cadastro e 010 para a integração ERP. As migrações de preferências da revisão isolada (010–012) passam a 011–013, respectivamente. A 011 cria as vigências, a 012 conserva os períodos de preferência e a 013 protege a regravação de vínculos com histórico. Antes de aplicar a 013, implantar o gravador da rodada 4 em **todas** as instâncias e processos que gravam Clientes. Um gravador antigo que tente excluir um vínculo com histórico recebe SQLSTATE `55000`.
+- As escolhas de contato principal e endereço padrão usam a data da consulta. Uma troca futura só passa a valer na fronteira agendada. O repositório regrava os vínculos e seus períodos na mesma transação. O teste de migração percorre o caminho de atualização a partir da 009 e reaplica os arquivos em ordem.
+- O controlador e o OpenAPI encaminham situação, unidade, catálogo, preferência e subcadastros às operações versionadas. O PATCH misto confere as permissões e completa o cadastro antes da ativação, com um incremento de versão e uma auditoria. O smoke HTTP também altera o código ERP e comprova o conflito de versão vencida.
+- Na base completa do Bloco A, [#56](https://github.com/sursum-git/portal-dart/actions/runs/46694379624) reproduziu cinco falhas HTTP. [#61](https://github.com/sursum-git/portal-dart/actions/runs/46696215291) reproduziu a correção indevida de preferência e a ativação prematura de um cadastro parcial. A revisão passou no [PR de validação #4](https://github.com/sursum-git/portal-dart/pull/4), execução [#62](https://github.com/sursum-git/portal-dart/actions/runs/46696436607), com 187/187 JUnit, 141 testes PHP próprios, 27 PHPUnit e 69 asserções. O smoke autenticado passou.
+
 ## Próximo passo
 
 Implementar a identificação segura de Cliente na Task 2 do Bloco B; a validação humana visual do Bloco A continua pendente.

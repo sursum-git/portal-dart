@@ -2,6 +2,17 @@
 
 declare(strict_types=1);
 
+use Portal\Comercial\Cliente\Aplicacao\ComandoCriarCliente;
+use Portal\Comercial\Cliente\Aplicacao\ServicoClientes;
+use Portal\Comercial\Cliente\Dominio\EnderecoCliente;
+use Portal\Comercial\Cliente\Dominio\SituacaoCliente;
+use Portal\Comercial\Cliente\Infraestrutura\RepositorioClientesPdo;
+use Portal\Core\Confiabilidade\MetadadosOperacao;
+use Portal\Core\Confiabilidade\RegistradorAuditoriaPdo;
+use Portal\Core\Seguranca\Autorizador;
+use Portal\Core\Seguranca\ContextoAcesso;
+use Portal\Core\Seguranca\Permissao;
+
 function conectarBancoPersistenciaCliente(): PDO
 {
     $host = getenv('BANCO_HOST') ?: '127.0.0.1';
@@ -118,6 +129,95 @@ function prepararPersistenciaCliente(PDO $banco, string $nome = 'A'): array
     ]);
 
     return $ids;
+}
+
+function servicoPersistenciaCliente(PDO $banco): ServicoClientes
+{
+    return new ServicoClientes($banco, new RepositorioClientesPdo($banco), new Autorizador(), new RegistradorAuditoriaPdo($banco));
+}
+
+function perfilPersistenciaCliente(array $ids, array $operacoes, ?string $unidade = null): ContextoAcesso
+{
+    $unidade ??= $ids['unidade'];
+    $permissoes = array_map(static fn (string $op) => new Permissao('cliente', $op, $unidade), $operacoes);
+    return new ContextoAcesso($ids['usuario'], $ids['contratante'], [$unidade], $permissoes, 1);
+}
+
+function cenarioServicoCliente(PDO $banco, array $ids): array
+{
+    $servico = servicoPersistenciaCliente($banco);
+    $id = uuidPersistenciaCliente($banco);
+    $meta = new MetadadosOperacao('cadastro', uuidPersistenciaCliente($banco), 'portal');
+    $servico->criar(perfilPersistenciaCliente($ids, ['criar']), new ComandoCriarCliente(
+        $id, $ids['contratante'], $ids['unidade'], 'Matriz', 'Matriz Ltda',
+        SituacaoCliente::criar($ids['situacao_ativa'], 'ativo', 'ativo'),
+    ), $meta);
+    return [$servico, $id, $meta];
+}
+
+function historicoPersistenciaCliente(PDO $banco, string $id): array
+{
+    $consulta = $banco->prepare('SELECT antes, depois, versao_anterior, versao_nova FROM auditoria_alteracao WHERE registro_id = ? ORDER BY versao_nova');
+    $consulta->execute([$id]);
+    $linhas = $consulta->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($linhas as &$linha) {
+        foreach (['antes', 'depois'] as $campo) {
+            $linha[$campo] = json_decode($linha[$campo], true, flags: JSON_THROW_ON_ERROR);
+        }
+    }
+    return $linhas;
+}
+
+function enderecoPersistenciaCliente(array $ids, string $cliente, string $id, DateTimeImmutable $inicio, string $rua): EnderecoCliente
+{
+    return new EnderecoCliente($id, $ids['contratante'], $cliente, $ids['pais'], null, null, null,
+        null, $rua, '10', null, false, false, null, null, $inicio, null, 'portal');
+}
+
+/** Cenário confirmado para que as duas conexões vejam a mesma base. */
+function testarClienteEmDuasConexoes(Closure $teste): void
+{
+    $banco = conectarBancoPersistenciaCliente();
+    $observador = conectarBancoPersistenciaCliente();
+    $banco->beginTransaction();
+    try {
+        $ids = prepararPersistenciaCliente($banco);
+        $banco->commit();
+        try {
+            $teste($banco, $observador, $ids);
+        } finally {
+            if ($banco->inTransaction()) {
+                $banco->rollBack();
+            }
+            if ($observador->inTransaction()) {
+                $observador->rollBack();
+            }
+            $banco->beginTransaction();
+            foreach (['auditoria_alteracao', 'cliente_unidade', 'cliente', 'tipo_documento', 'pais',
+                      'tipo_contato', 'aplicativo_comunicacao', 'situacao_cliente', 'usuario', 'unidade_organizacional'] as $tabela) {
+                $banco->prepare("DELETE FROM {$tabela} WHERE contratante_id = ?")->execute([$ids['contratante']]);
+            }
+            $banco->prepare('DELETE FROM contratante WHERE id = ?')->execute([$ids['contratante']]);
+            $banco->commit();
+        }
+    } finally {
+        if ($banco->inTransaction()) {
+            $banco->rollBack();
+        }
+    }
+}
+
+/** Intercala uma gravação real imediatamente depois da consulta da raiz. */
+final class LeituraIntercaladaCliente extends PDOStatement
+{
+    protected function __construct(private readonly Closure $aposConsulta) {}
+
+    public function execute(?array $params = null): bool
+    {
+        $resultado = parent::execute($params);
+        ($this->aposConsulta)($this->queryString);
+        return $resultado;
+    }
 }
 
 
