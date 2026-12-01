@@ -1144,8 +1144,15 @@ components:
           properties:
             inicioEm: {type: string, format: date-time}
           anyOf:
-            - required: [valor]
-            - required: [paisId, logradouro]
+            - type: object
+              required: [valor]
+              properties:
+                valor: {type: string, minLength: 1}
+            - type: object
+              required: [paisId, logradouro]
+              properties:
+                paisId: {type: string, format: uuid}
+                logradouro: {type: string, minLength: 1}
     MutacaoRegistroCliente:
       type: object
       minProperties: 3

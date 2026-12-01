@@ -164,6 +164,10 @@ A migração 014 registra o resultado da escrita, as permissões efetivamente ve
 
 A inicialização de Clientes exige `APP_SECRET` com pelo menos 32 bytes. O ambiente de teste gera um segredo aleatório. A auditoria registra a origem `api` e o par da conexão. `PROXIES_CONFIAVEIS` admite uma lista explícita de IPs exatos, separados por vírgula. Com lista vazia, o par é a origem de rede. O histórico projeta os dois instantâneos para a unidade selecionada e pagina por versão crescente. O status da integração é `conflito` para conflito aberto na unidade e `pendente` até existir confirmação completa da versão pelo ERP.
 
+Na [execução #72](https://github.com/sursum-git/portal-dart/actions/runs/46705854424), duas conexões PostgreSQL intercalaram PATCH de mesma versão. A gravação vencedora ocorreu uma vez e a perdedora recebeu 409. A mesma execução confirmou o 403 indevido para filho ausente/alheio. O serviço conservou a negação de domínio da Task 6 e o HTTP passou a apresentar 404 uniforme. Na [execução #73](https://github.com/sursum-git/portal-dart/actions/runs/46706498479), a primeira tentativa encontrou uma URL expirada ao baixar SQLite. Na repetição, o smoke descobriu que o PHP aceitava um objeto vazio no lugar de uma lista. O decodificador agora preserva esses tipos.
+
+O commit `4f2d9e8` passou na [execução GREEN #74](https://github.com/sursum-git/portal-dart/actions/runs/46707966066) com **209/209 JUnit**, zero falhas e zero ignorados. Foram 163 testes PHP próprios, 27 PHPUnit com 69 asserções, quatro análises Flutter/Dart e cinco contratos OpenAPI. O smoke autenticado validou instâncias reais de criação, PATCH, conflito, JSON malformado, filhos e catálogo com os esquemas das operações, recuperou a resposta original após reenvios de PATCH e de inclusão de contato e rejeitou a troca de lista por objeto. [Relatórios JUnit](https://github.com/sursum-git/portal-dart/actions/runs/46707966066/artifacts/15520402595)
+
 ## Próximo passo
 
 Implementar inbox idempotente, combinação e conflito por campo na Task 3 do Bloco B; a validação humana visual do Bloco A continua pendente.
