@@ -12,12 +12,12 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Área | Situação | Evidência principal |
 |---|---|---|
 | Core, fases 0 a 7 | Pronto tecnicamente e validado em conjunto | `docs/validacoes/fases-0-a-7.md` |
-| Ambiente local | Docker, PostgreSQL, Valkey e backend funcionando | `scripts/iniciar-ambiente-local.ps1` |
+| Ambiente local | Docker, PostgreSQL, Valkey e backend já validados. PostgreSQL local indisponível durante a Task 3 | `scripts/iniciar-ambiente-local.ps1` |
 | Testes do core | 20 testes PHP, 0 falhas; 2 testes Dart aprovados | `docs/validacoes/fases-0-a-7.md` |
 | Suíte cumulativa | Validada no GitHub Actions. 57 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #5](https://github.com/sursum-git/portal-dart/actions/runs/46557336366) |
 | Tema visual | Publicação, troca automática e reversão validadas | `docs/validacoes/fase-0.md` |
 | Fase 8 | Aberta; desenho e planos técnicos de Cliente concluídos | `docs/validacoes/fase-8.md` |
-| Código comercial da fase 8 | Tasks 1 e 2 do Bloco A implementadas e validadas no PostgreSQL 17 pelo GitHub Actions | `backend/migrations/009_criar_cliente.sql`, `backend/src/Comercial/Cliente/Dominio` e [GitHub Actions #9](https://github.com/sursum-git/portal-dart/actions/runs/46638701951) |
+| Código comercial da fase 8 | Tasks 1 e 2 do Bloco A validadas no PostgreSQL 17 pelo GitHub Actions. Task 3 implementada e testada localmente no domínio | `backend/migrations/009_criar_cliente.sql`, `backend/src/Comercial/Cliente/Dominio` e [GitHub Actions #9](https://github.com/sursum-git/portal-dart/actions/runs/46638701951) |
 | Git local | Commit-base `9d74618`; branch isolada `feature/cliente-fase-8` | `work/portal-dart-source/.worktrees/cliente-fase-8` |
 | GitHub público | Base inicial publicada na branch `main`; README automático substituído pelo README do projeto | `https://github.com/sursum-git/portal-dart` |
 
@@ -102,6 +102,10 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - A Task 2 modelou `Cliente`, `ClienteUnidade`, `SituacaoCliente` e `DadosClienteIncompletos`. A criação normal exige UUIDs e nomes válidos; a recepção parcial nasce incompleta; o Cliente é pesquisável no contratante, habilitado por unidade e só opera onde a situação efetiva permitir. Código ERP e situação da unidade prevalecem sobre os padrões. Cada situação preserva o UUID e o código configurável do catálogo; o comportamento estável (`ativo`, `bloqueado`, `inativo` ou `incompleto`) é separado e governa a operação comercial.
 - Os dez testes portáteis do domínio passaram, assim como os 20 testes do core e o teste da infraestrutura da suíte. A execução #9 do GitHub Actions validou a Task 2 no PostgreSQL 17, concluiu a suíte cumulativa, publicou os XML JUnit e apresentou os resultados sem falhas. [GitHub Actions #9](https://github.com/sursum-git/portal-dart/actions/runs/46638701951) Não há validação humana marcada como concluída.
 
+- A Task 3 adicionou TipoDocumento, DocumentoCliente, ServicoDocumentosCliente e PeriodoSobreposto em `backend/src/Comercial/Cliente/Dominio`. O marcador # representa cada caractere do valor. A entrada mascarada é armazenada pura e o padrão é aplicado em leitura. Valores especiais como ISENTO são preservados quando não se encaixam na máscara.
+- A vigência é semiaberta por contratante, Cliente e tipo. Correção mantém a identidade e o período. Substituição encerra o anterior na abertura do novo. O teste de `backend/tests/Cliente/DocumentoClienteTest.php` cobre essas regras.
+- Os 19 testes de documentos passaram. A parte portátil de Cliente teve 30 testes aprovados, o core teve 20 e a infraestrutura da suíte teve 1. O PHP não apontou erros de sintaxe. Os cinco testes da migração 009 tiveram conexão recusada pelo PostgreSQL no RED. A suíte cumulativa com PostgreSQL 17 e a validação humana da Task 3 estão pendentes.
+
 ## Próximo passo
 
-Implementar documentos, máscaras e vigências na Task 3 do Bloco A.
+Validar a Task 3 no GitHub Actions com PostgreSQL 17 e seguir para localidades e endereços na Task 4 do Bloco A.
