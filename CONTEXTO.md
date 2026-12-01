@@ -14,12 +14,12 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Core, fases 0 a 7 | Pronto tecnicamente e validado em conjunto | `docs/validacoes/fases-0-a-7.md` |
 | Ambiente local | Docker, PostgreSQL, Valkey e backend já validados. PostgreSQL local indisponível durante a Task 3 | `scripts/iniciar-ambiente-local.ps1` |
 | Testes do core | 20 testes PHP, 0 falhas; 2 testes Dart aprovados | `docs/validacoes/fases-0-a-7.md` |
-| Suíte cumulativa | Validada no GitHub Actions. 162 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #64](https://github.com/sursum-git/portal-dart/actions/runs/46697273732) |
+| Suíte cumulativa | 193 testes aprovados, zero falhas e zero ignorados na feature após o merge da revisão da Task 6 | [GitHub Actions #68](https://github.com/sursum-git/portal-dart/actions/runs/46699752060) |
 | Tema visual | Publicação, troca automática e reversão validadas | `docs/validacoes/fase-0.md` |
 | Fase 8 | Em execução; Bloco A de Cliente concluído e validado tecnicamente, com validação humana pendente | `docs/validacoes/fase-8.md` |
 | Cliente — Bloco A | Tasks 1 a 9 concluídas; backend, API, Flutter, offline e smoke HTTP autenticado validados | `scripts/validar-cliente-bloco-a.ps1` e [GitHub Actions #52](https://github.com/sursum-git/portal-dart/actions/runs/46691442776) |
 | Cliente — Bloco B | Tasks 1 e 2 concluídas: esquema, contrato e identificação segura dos registros do ERP | `backend/src/Comercial/Cliente/Integracao` e [GitHub Actions #64](https://github.com/sursum-git/portal-dart/actions/runs/46697273732) |
-| Revisão integrada da Task 6 | PR #5 em rascunho. 193/193 na base conjunta do Bloco A e da integração ERP | [GitHub Actions #65](https://github.com/sursum-git/portal-dart/actions/runs/46697467666) |
+| Revisão integrada da Task 6 | PR #5 incorporado à feature no commit `51ea0c3`. Suíte pós-merge aprovada | [GitHub Actions #68](https://github.com/sursum-git/portal-dart/actions/runs/46699752060) |
 | Git local | Commit-base `9d74618`; branch isolada `feature/cliente-fase-8` | `work/portal-dart-source/.worktrees/cliente-fase-8` |
 | GitHub público | Base inicial publicada na branch `main`; README automático substituído pelo README do projeto | `https://github.com/sursum-git/portal-dart` |
 
@@ -154,6 +154,7 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - O controlador e o OpenAPI encaminham situação, unidade, catálogo, preferência e subcadastros às operações versionadas. O PATCH misto confere as permissões e completa o cadastro antes da ativação, com um incremento de versão e uma auditoria. O smoke HTTP também altera o código ERP e comprova o conflito de versão vencida.
 - Na base completa do Bloco A, [#56](https://github.com/sursum-git/portal-dart/actions/runs/46694379624) reproduziu cinco falhas HTTP. [#61](https://github.com/sursum-git/portal-dart/actions/runs/46696215291) reproduziu a correção indevida de preferência e a ativação prematura de um cadastro parcial. A revisão passou no [PR de validação #4](https://github.com/sursum-git/portal-dart/pull/4), execução [#62](https://github.com/sursum-git/portal-dart/actions/runs/46696436607), com 187/187 JUnit, 141 testes PHP próprios, 27 PHPUnit e 69 asserções. O smoke autenticado passou.
 - Na base conjunta `23d906b`, o [PR #5](https://github.com/sursum-git/portal-dart/pull/5) passou na execução [#65](https://github.com/sursum-git/portal-dart/actions/runs/46697467666), commit `648c64c`. Foram 193/193 testes JUnit, zero falhas e zero ignorados, incluindo 147 testes PHP próprios, 27 PHPUnit com 69 asserções, Flutter, OpenAPI e smoke HTTP. A 010 do ERP e as migrações 011–013 de preferências foram aplicadas e reaplicadas pelo teste de atualização. [Relatórios JUnit](https://github.com/sursum-git/portal-dart/actions/runs/46697467666/artifacts/15513424269)
+- O [PR #5](https://github.com/sursum-git/portal-dart/pull/5) foi incorporado a `feature/cliente-fase-8` no [commit `51ea0c3`](https://github.com/sursum-git/portal-dart/commit/51ea0c3c48ecbdec9d8fc24d8aa4fe891af6dff9). A [execução pós-merge #68](https://github.com/sursum-git/portal-dart/actions/runs/46699752060) confirmou 193/193 testes JUnit, zero falhas e zero ignorados, incluindo o smoke HTTP autenticado. [Relatórios JUnit](https://github.com/sursum-git/portal-dart/actions/runs/46699752060/artifacts/15515671591)
 
 ## Próximo passo
 
