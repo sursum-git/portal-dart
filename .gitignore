@@ -13,6 +13,7 @@
 !/.env.exemplo
 /work/
 .worktrees/
-/outputs/testes/
 .env
 
+# Relatórios JUnit gerados pela suíte cumulativa.
+/outputs/testes/

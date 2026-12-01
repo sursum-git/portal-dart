@@ -8,22 +8,40 @@ use PHPUnit\Framework\TestCase;
 
 final class PipelineValidacaoTest extends TestCase
 {
-    public function testPipelineExecutaValidacoesPhpFlutterEOpenapi(): void
+    public function testPipelineExecutaSuiteCentralEPublicaJUnit(): void
     {
-        $workflow = (string) file_get_contents(__DIR__ . '/../../../.github/workflows/validacao.yml');
+        $raiz = dirname(__DIR__, 3);
+        $workflow = (string) file_get_contents($raiz . '/.github/workflows/validacao.yml');
+        self::assertFileExists($raiz . '/scripts/executar-suite-testes.ps1');
+        self::assertStringContainsString('./scripts/executar-suite-testes.ps1', $workflow);
+        self::assertStringContainsString('pull_request:', $workflow);
+        self::assertStringContainsString('branches: [main]', $workflow);
+        self::assertMatchesRegularExpression(
+            '~uses: actions/upload-artifact@v4\s+if: always\(\)\s+with:\s+name: \S+\s+path: outputs/testes/\*\.xml~',
+            $workflow,
+        );
+        self::assertStringContainsString('mikepenz/action-junit-report@', $workflow);
+        self::assertStringContainsString('report_paths: outputs/testes/*.xml', $workflow);
+    }
 
-        self::assertStringContainsString('vendor/bin/phpunit', $workflow);
-        self::assertStringContainsString('php tests/executar_core.php', $workflow);
-        self::assertStringContainsString('flutter test', $workflow);
-        self::assertStringContainsString('frontend/packages/sincronizacao_offline', $workflow);
-        self::assertStringContainsString('@redocly/cli', $workflow);
-        self::assertStringContainsString('core-capacidades.yaml', $workflow);
+    public function testSuiteCentralDescobreProjetosEContratosSemListaFixa(): void
+    {
+        $caminho = dirname(__DIR__, 3) . '/scripts/executar-suite-testes.ps1';
+        self::assertFileExists($caminho);
+        $script = (string) file_get_contents($caminho);
+        self::assertStringContainsString('tests/executar_regressao.php', $script);
+        self::assertStringContainsString('vendor/bin/phpunit', $script);
+        self::assertStringContainsString('Get-ChildItem -LiteralPath frontend -Recurse -File -Filter pubspec.yaml', $script);
+        self::assertStringContainsString("flutter @('analyze')", $script);
+        self::assertStringContainsString('flutter test --machine', $script);
+        self::assertStringContainsString('Get-ChildItem -LiteralPath contratos/openapi -Recurse -File', $script);
+        self::assertStringContainsString("@('.yaml', '.yml')", $script);
+        self::assertStringContainsString("'@redocly/cli@latest', 'lint') + \$contratos.FullName", $script);
     }
 
     public function testInicializadorLocalVerificaCapacidadesDoCore(): void
     {
         $script = (string) file_get_contents(__DIR__ . '/../../../scripts/iniciar-ambiente-local.ps1');
-
         self::assertStringContainsString('tests/executar_core.php', $script);
         self::assertStringContainsString('/api/core/capacidades', $script);
     }

@@ -1,6 +1,6 @@
 # Índice de contexto do portal-dart
 
-**Atualizado em:** 30/11/2026 20h (Fortaleza)  
+**Atualizado em:** 30/11/2026 22h (Fortaleza)
 **Regra de manutenção:** todo chat/agente deste projeto deve ler este arquivo antes de trabalhar e atualizá-lo depois de qualquer mudança relevante. Ver `AGENTS.md`.
 
 ## Objetivo do projeto
@@ -14,9 +14,12 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Core, fases 0 a 7 | Pronto tecnicamente e validado em conjunto | `docs/validacoes/fases-0-a-7.md` |
 | Ambiente local | Docker, PostgreSQL, Valkey e backend funcionando | `scripts/iniciar-ambiente-local.ps1` |
 | Testes do core | 20 testes PHP, 0 falhas; 2 testes Dart aprovados | `docs/validacoes/fases-0-a-7.md` |
+| Suíte cumulativa | Script central, JUnit e workflow adicionados. Regressão PHP 21/21, PHPUnit 26/26 e lint dos 3 contratos verificados | `docs/testes/suite-regressao.md` |
 | Tema visual | Publicação, troca automática e reversão validadas | `docs/validacoes/fase-0.md` |
 | Fase 8 | Aberta; desenho e planos técnicos de Cliente concluídos | `docs/validacoes/fase-8.md` |
 | Código comercial da fase 8 | Não iniciado; execução com agentes independentes aprovada | `docs/superpowers/specs/2026-11-30-cliente-design.md` |
+| Git local | Commit-base `9d74618`; branch isolada `feature/cliente-fase-8` | `work/portal-dart-source/.worktrees/cliente-fase-8` |
+| GitHub público | Base inicial publicada na branch `main`; README automático substituído pelo README do projeto | `https://github.com/sursum-git/portal-dart` |
 
 ## Decisões permanentes
 
@@ -43,6 +46,7 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - Direção geral: `docs/plano-diretor-core-e-regras-de-negocio.md`
 - Roteiro da fase 8: `docs/superpowers/plans/2026-11-30-fase-8-inventario-cadastros.md`
 - Desenho de Cliente: `docs/superpowers/specs/2026-11-30-cliente-design.md`
+- Suíte de regressão cumulativa `docs/testes/suite-regressao.md`
 - Inventário funcional de Cliente: `docs/migracao/rotinas/LEG-001-cliente.md`
 - Checklist da fase 8: `docs/validacoes/fase-8.md`
 - Inventário de rotinas: `docs/migracao/inventario-legado.md`
@@ -52,7 +56,7 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 
 ## Pendências que exigem decisão de Tadeu
 
-- Autorizar a criação de um worktree isolado depois do commit inicial, pois o repositório ainda está na `main` sem nenhum commit.
+- Nenhuma pendência de decisão para iniciar a implementação do Bloco A de Cliente.
 
 ## Ressalvas antes de produção
 
@@ -75,7 +79,18 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - Autorrevisão fechou duas dependências: auditoria inclui origem/IP/equipamento quando disponíveis e o Bloco A reutiliza `BaseLocalSqlite` do core móvel, sem criar outra persistência local.
 - Tadeu aprovou a execução com agentes independentes e exigiu suíte cumulativa, relatórios JUnit XML e GitHub Actions; isso entrou como Task 0 do Bloco A.
 - Preparação para repositório público reforçou o `.gitignore`: perfis/cookies do Chrome em `.dart_tool`, arquivos `.env`, caches, worktrees e relatórios locais não serão versionados.
+- Commit inicial seguro criado (`9d74618`) e worktree isolado aberto na branch `feature/cliente-fase-8`.
+- Baseline PHP no worktree: 20 testes, 0 falhas. Flutter não pôde ser reexecutado pelo sandbox porque o SDK externo não permite criar o lockfile; a base Flutter já havia sido validada por Tadeu e será coberta pelo GitHub Actions.
+- Criação automática do repositório público ficou bloqueada: o conector GitHub não possui operação de criar repositório, o navegador conectado está indisponível e não há GitHub CLI autenticado.
+- Tadeu criou o repositório público com um README automático; a base completa foi publicada sem perda de arquivos e o README automático foi substituído pelo README correto do projeto.
+- Repositório local vinculado a `https://github.com/sursum-git/portal-dart.git`; a branch pública `main` ficou em `758498f`, com os 159 arquivos e codificação UTF-8 verificada.
+
+- Task 0 adicionou o executor de regressão e o teste JUnit em backend/tests, o script scripts/executar-suite-testes.ps1 e a validação compartilhada em .github/workflows/validacao.yml. A imagem ganhou Composer 2 e suporte a SQLite, e o PHPUnit mantém sua descoberta separada das subsuítes em formato de função.
+- O lint Redocly percorre todos os YAML de contratos/openapi. Foram mantidos os contratos e desativadas somente as duas regras documentais que já falhavam por metadados implícitos. A validação estrutural e de referências permanece ativa.
+- Os dois XML PHP foram lidos com zero falhas. A execução integral aguarda Docker ativo e acesso ao lockfile do SDK Flutter. A conversão Flutter para JUnit foi exercitada com eventos de teste controlados.
+
+- A revisão da Task 0 verificou a publicação atômica do PHPUnit, com exceções e XML incompleto registrados como falhas. A análise Flutter e o lint OpenAPI também passam a gerar JUnit com diagnóstico. Os cenários de revisão foram validados com o teste portátil em scripts/tests.
 
 ## Próximo passo
 
-Após autorização, criar o commit inicial e o worktree isolado; então executar a Task 0 da suíte cumulativa antes de qualquer código de Cliente.
+Validar a suíte integral em um ambiente com Docker ativo e SDK Flutter gravável, e conferir os resultados do GitHub Actions. Depois, iniciar a implementação do Bloco A de Cliente pela Task 1.
