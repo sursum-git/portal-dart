@@ -21,6 +21,8 @@ paths:
           schema: {type: integer, minimum: 0, default: 0}
       responses:
         '200':
+          headers:
+            X-Correlacao: {$ref: '#/components/headers/Correlacao'}
           description: Alterações e remoções em uma leitura consistente do cadastro autorizado
           content:
             application/json:
@@ -43,9 +45,13 @@ paths:
                           oneOf:
                             - {$ref: '#/components/schemas/Cliente'}
                             - {type: array, maxItems: 0}
-        '401': {description: Sessão ausente ou expirada}
-        '403': {description: Consulta negada para a unidade}
-        '422': {description: Cursor inválido para este escopo}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '422': {$ref: '#/components/responses/erroValidacao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes:
     get:
       operationId: listarClientes

@@ -22,23 +22,6 @@ jobs:
       - name: Executar suíte cumulativa
         shell: pwsh
         run: ./scripts/validar-cliente-bloco-a.ps1
-      - name: Conferir resoluções Flutter
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: |
-          set -eo pipefail
-          alterados=0
-          for projeto in frontend/apps/administracao frontend/packages/clientes frontend/packages/sincronizacao_offline; do
-            (cd "$projeto" && flutter pub get)
-            arquivo="$projeto/pubspec.lock"
-            if ! git ls-files --error-unmatch "$arquivo" >/dev/null 2>&1 || ! git diff --quiet -- "$arquivo"; then
-              echo "INICIO_LOCK $arquivo"
-              cat "$arquivo"
-              echo "FIM_LOCK $arquivo"
-              alterados=1
-            fi
-          done
-          exit "$alterados"
       - name: Publicar XML JUnit
         uses: actions/upload-artifact@v4
         if: always()

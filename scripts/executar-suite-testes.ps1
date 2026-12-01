@@ -308,7 +308,12 @@ VALKEY_PASSWORD=$senhaValkey
 
         Push-Location $projeto.FullName
         try {
-            Executar-Comando flutter @('pub', 'get')
+            if ($caminho -in @('apps/administracao', 'packages/clientes', 'packages/sincronizacao_offline')) {
+                Executar-Comando flutter @('pub', 'get', '--enforce-lockfile')
+            }
+            else {
+                Executar-Comando flutter @('pub', 'get')
+            }
             $arquivoAnalise = Join-Path $relatorios "analise-$nomeArquivo"
             Executar-ComandoComJUnit flutter @('analyze') -Arquivo $arquivoAnalise -Nome "Análise de frontend/$caminho"
             if (Test-Path -LiteralPath test -PathType Container) {
