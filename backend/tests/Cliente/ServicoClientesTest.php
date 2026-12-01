@@ -443,9 +443,12 @@ return static function (SuiteCore $suite): void {
                 igual(true, $depois[$novo]['tipos'][0][$campo]);
                 igual($depois[$antigo]['fimEm'], $depois[$novo]['inicioEm']);
 
-                // Alterar apenas o período do titular também deve respeitar a exclusão.
+                // Ampliar o titular não estende a preferência histórica.
                 $tabela = $especie === 'Endereco' ? 'cliente_endereco' : 'cliente_contato';
-                exigirRestricaoMigracaoCliente($banco, '23P01', fn () => $banco->prepare("UPDATE {$tabela} SET fim_em = NULL WHERE id = ?")->execute([$antigo]));
+                $banco->prepare("UPDATE {$tabela} SET fim_em = NULL WHERE id = ?")->execute([$antigo]);
+                $vigente = $servico->consultar($perfil, $cliente, $ids['unidade']);
+                $ver = fn ($item) => $especie === 'Endereco' ? $item->ehPadrao($tipo, $troca) : $item->ehPrincipal($tipo->id, $troca);
+                igual([$novo], array_values(array_column(array_filter($vigente->{$colecao}(), $ver), 'id')));
             });
         });
     }
@@ -543,4 +546,75 @@ return static function (SuiteCore $suite): void {
             igual([], historicoPersistenciaCliente($banco, $estado));
         });
     });
+
+    foreach (['Endereco', 'Contato'] as $especie) {
+        $suite->adicionar("Promoção de {$especie} em março conserva as escolhas de janeiro e fevereiro", static function () use ($especie): void {
+            testarPersistenciaCliente(static function (PDO $banco) use ($especie): void {
+                $ids = prepararPersistenciaCliente($banco);
+                [$servico, $cliente, $meta] = cenarioServicoCliente($banco, $ids);
+                $perfil = perfilPersistenciaCliente($ids, ['consultar','alterar']);
+                $janeiro = new DateTimeImmutable('2026-01-01T00:00:00.123456Z');
+                $fevereiro = new DateTimeImmutable('2026-02-01T00:00:00.123456Z');
+                $marco = new DateTimeImmutable('2026-03-01T00:00:00.123456Z');
+                $a = uuidPersistenciaCliente($banco);
+                $b = uuidPersistenciaCliente($banco);
+                $c = uuidPersistenciaCliente($banco);
+                if ($especie === 'Endereco') {
+                    $tipoId = uuidPersistenciaCliente($banco);
+                    inserirPersistenciaCliente($banco, 'tipo_endereco', ['id' => $tipoId, 'contratante_id' => $ids['contratante'], 'codigo' => 'entrega', 'nome' => 'Entrega']);
+                    $criar = fn ($id, $inicio, $padrao) => enderecoPersistenciaCliente($ids, $cliente, $id, $inicio, 'Rua')
+                        ->corrigir(['tipos' => [['tipoId' => $tipoId, 'padrao' => $padrao]]]);
+                    $promover = 'definirEnderecoPadrao';
+                    $preferido = fn ($item, $instante) => $item->ehPadrao($tipoId, $instante);
+                } else {
+                    $tipoId = $ids['tipo_contato'];
+                    $tipo = new TipoContato($tipoId, $ids['contratante'], 'fiscal', 'Fiscal', true);
+                    $criar = fn ($id, $inicio, $principal) => new ContatoCliente($id, $ids['contratante'], $cliente, 'email',
+                        'teste@example.test', $inicio, null, 'teste', [['tipo' => $tipo, 'principal' => $principal]]);
+                    $promover = 'definirContatoPrincipal';
+                    $preferido = fn ($item, $instante) => $item->ehPrincipal($tipoId, $instante);
+                }
+                $servico->{'adicionar' . $especie}($perfil, $cliente, $ids['unidade'], 1, $criar($a, $janeiro, true), $meta);
+                $servico->{'adicionar' . $especie}($perfil, $cliente, $ids['unidade'], 2, $criar($b, $janeiro, false), $meta);
+                $servico->{'substituir' . $especie}($perfil, $cliente, $ids['unidade'], 3, $a, $criar($c, $fevereiro, true), $meta);
+                $servico->{$promover}($perfil, $cliente, $ids['unidade'], 4, $b, $tipoId, $meta, momento: $marco);
+                $recarregado = $servico->consultar($perfil, $cliente, $ids['unidade']);
+                igual(5, $recarregado->versao());
+                $colecao = strtolower($especie) . 's';
+                $registros = $recarregado->{$colecao}();
+                foreach ([[$janeiro, $a], [$fevereiro->modify('-1 microsecond'), $a], [$fevereiro, $c],
+                          [$marco->modify('-1 microsecond'), $c], [$marco, $b], [$marco->modify('+1 day'), $b]] as [$instante, $esperado]) {
+                    $escolhidos = array_filter($registros, fn ($item) => $preferido($item, $instante));
+                    igual([$esperado], array_values(array_column($escolhidos, 'id')));
+                }
+                $hist = historicoPersistenciaCliente($banco, $cliente);
+                igual(5, count($hist));
+                igual([4, 5], [(int) $hist[4]['versao_anterior'], (int) $hist[4]['versao_nova']]);
+                $limites = static function (array $snapshot, string $id) use ($colecao): array {
+                    $registro = array_column($snapshot[$colecao], null, 'id')[$id];
+                    return array_map(static fn ($p) => [
+                        (new DateTimeImmutable($p['inicioEm']))->format('U.u'),
+                        $p['fimEm'] === null ? null : (new DateTimeImmutable($p['fimEm']))->format('U.u'),
+                    ], $registro['tipos'][0]['periodosPreferencia']);
+                };
+                $antes = $hist[4]['antes'];
+                $depois = $hist[4]['depois'];
+                igual([[$janeiro->format('U.u'), $fevereiro->format('U.u')]], $limites($antes, $a));
+                igual($limites($antes, $a), $limites($depois, $a));
+                igual([], $limites($antes, $b));
+                igual([[$fevereiro->format('U.u'), null]], $limites($antes, $c));
+                igual([[$fevereiro->format('U.u'), $marco->format('U.u')]], $limites($depois, $c));
+                igual([[$marco->format('U.u'), null]], $limites($depois, $b));
+
+                $tabela = 'cliente_' . strtolower($especie) . '_tipo';
+                $coluna = 'cliente_' . strtolower($especie) . '_id';
+                $adulterar = fn ($id, $inicio, $fim) => $banco->prepare(
+                    "UPDATE {$tabela} SET periodos_preferencia = tstzmultirange(tstzrange(?, ?, '[)')) WHERE {$coluna} = ?",
+                )->execute([$inicio->format('Y-m-d\TH:i:s.uP'), $fim?->format('Y-m-d\TH:i:s.uP'), $id]);
+                exigirRestricaoMigracaoCliente($banco, '23514', fn () => $adulterar($a, $janeiro->modify('-1 day'), $fevereiro));
+                exigirRestricaoMigracaoCliente($banco, '23P01', fn () => $adulterar($b, $fevereiro, null));
+                igual(5, count(historicoPersistenciaCliente($banco, $cliente)));
+            });
+        });
+    }
 };
