@@ -14,10 +14,11 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 | Core, fases 0 a 7 | Pronto tecnicamente e validado em conjunto | `docs/validacoes/fases-0-a-7.md` |
 | Ambiente local | Docker, PostgreSQL, Valkey e backend já validados. PostgreSQL local indisponível durante a Task 3 | `scripts/iniciar-ambiente-local.ps1` |
 | Testes do core | 20 testes PHP, 0 falhas; 2 testes Dart aprovados | `docs/validacoes/fases-0-a-7.md` |
-| Suíte cumulativa | Validada no GitHub Actions. 156 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #52](https://github.com/sursum-git/portal-dart/actions/runs/46691442776) |
+| Suíte cumulativa | Validada no GitHub Actions. 159 testes aprovados, zero falhas e zero ignorados | [GitHub Actions #57](https://github.com/sursum-git/portal-dart/actions/runs/46695100088) |
 | Tema visual | Publicação, troca automática e reversão validadas | `docs/validacoes/fase-0.md` |
 | Fase 8 | Em execução; Bloco A de Cliente concluído e validado tecnicamente, com validação humana pendente | `docs/validacoes/fase-8.md` |
 | Cliente — Bloco A | Tasks 1 a 9 concluídas; backend, API, Flutter, offline e smoke HTTP autenticado validados | `scripts/validar-cliente-bloco-a.ps1` e [GitHub Actions #52](https://github.com/sursum-git/portal-dart/actions/runs/46691442776) |
+| Cliente — Bloco B | Task 1 concluída: esquema PostgreSQL e contrato OpenAPI da integração ERP | `backend/migrations/010_criar_integracao_cliente.sql` e [GitHub Actions #57](https://github.com/sursum-git/portal-dart/actions/runs/46695100088) |
 | Git local | Commit-base `9d74618`; branch isolada `feature/cliente-fase-8` | `work/portal-dart-source/.worktrees/cliente-fase-8` |
 | GitHub público | Base inicial publicada na branch `main`; README automático substituído pelo README do projeto | `https://github.com/sursum-git/portal-dart` |
 
@@ -134,6 +135,11 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 - A execução #52 concluiu o Bloco A tecnicamente no PostgreSQL 17: 110 testes PHP próprios, 27 testes PHPUnit com 69 asserções, análises/testes Flutter, contratos OpenAPI e smoke real aprovados. O JUnit registrou 156 aprovados, zero ignorados e zero falhas. [GitHub Actions #52](https://github.com/sursum-git/portal-dart/actions/runs/46691442776)
 - `docs/validacoes/fase-8.md` e `docs/migracao/rotinas/LEG-001-cliente.md` marcam somente 21 casos realmente automatizados; validação humana visual, corte/rollback, Bloco B e Bloco C continuam pendentes.
 
+
+- A Task 1 do Bloco B adicionou a migração `010_criar_integracao_cliente.sql` com identificação externa, inbox idempotente, versões por campo, conflitos, tentativas e configuração `observacao`/`envio`, sempre isoladas por contratante e unidade.
+- O contrato `contratos/openapi/integracao-clientes.yaml` define entrada ERP, acompanhamento por Cliente, listagem e resolução explícita de conflitos, exigindo JWT, correlação e `Idempotency-Key`.
+- O ciclo começou com três falhas esperadas na execução #54 e concluiu verde na #57: 113 testes PHP próprios, 27 PHPUnit com 69 asserções e JUnit com 159 aprovados, zero ignorados e zero falhas. [GitHub Actions #54](https://github.com/sursum-git/portal-dart/actions/runs/46693304188) · [GitHub Actions #57](https://github.com/sursum-git/portal-dart/actions/runs/46695100088)
+
 ## Próximo passo
 
-Realizar a validação humana visual do Bloco A e iniciar a implementação técnica do Bloco B de integração ERP e conflitos.
+Implementar a identificação segura de Cliente na Task 2 do Bloco B; a validação humana visual do Bloco A continua pendente.
