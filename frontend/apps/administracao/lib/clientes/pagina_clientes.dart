@@ -62,6 +62,21 @@ class _PaginaClientesState extends State<PaginaClientes> {
                 ),
               ),
               SizedBox(height: tokens.espacamentoMedio),
+              ExpansionTile(title: const Text('Filtros'), children: [
+                TextField(decoration: const InputDecoration(labelText: 'Documento'),
+                  onChanged: (v) => widget.controlador.filtros(porDocumento: v)),
+                TextField(decoration: const InputDecoration(labelText: 'Situação efetiva (ID)'),
+                  onChanged: (v) => widget.controlador.filtros(porSituacao: v.trim())),
+                if (widget.controlador.unidadeAtual.isNotEmpty)
+                  SwitchListTile(title: const Text('Somente habilitados nesta unidade'),
+                    value: widget.controlador.unidade.isNotEmpty,
+                    onChanged: (v) => widget.controlador.filtros(porUnidade: v ? widget.controlador.unidadeAtual : '')),
+                Wrap(children: [
+                  for (final estado in EstadoLocalCliente.values)
+                    FilterChip(label: Text(estado.name), selected: widget.controlador.sincronizacao == estado.name,
+                      onSelected: (v) => widget.controlador.filtros(porSincronizacao: v ? estado.name : '')),
+                ]),
+              ]),
               if (widget.controlador.mensagemErro case final mensagem?)
                 Card(
                   child: ListTile(
@@ -69,7 +84,7 @@ class _PaginaClientesState extends State<PaginaClientes> {
                       Icons.cloud_off,
                       color: Theme.of(context).colorScheme.error,
                     ),
-                    title: const Text('Operando com os dados locais'),
+                    title: Text(widget.controlador.bloqueado ? 'Sessão bloqueada' : 'Falha na sincronização'),
                     subtitle: Text(mensagem),
                   ),
                 ),
@@ -82,8 +97,16 @@ class _PaginaClientesState extends State<PaginaClientes> {
                   (cliente) => Card(
                     child: ListTile(
                       title: Text(cliente.nomeAbreviado),
-                      subtitle: Text(cliente.razaoSocial),
-                      trailing: Chip(label: Text(_rotulo(cliente.situacaoIntegracao))),
+                      subtitle: Text([cliente.razaoSocial, if (cliente.motivo != null) cliente.motivo!].join('\n')),
+                      trailing: [EstadoLocalCliente.conflito, EstadoLocalCliente.rejeitado].contains(cliente.estadoLocal)
+                        ? PopupMenuButton<bool>(tooltip: 'Resolver pendência',
+                          onSelected: (local) async {
+                            try { await widget.controlador.resolver(cliente.id, local); }
+                            catch (e) { if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+                          }, itemBuilder: (_) => const [
+                            PopupMenuItem(value: false, child: Text('Usar cadastro do servidor')),
+                            PopupMenuItem(value: true, child: Text('Reaplicar edição local')),
+                          ]) : Chip(label: Text(_rotulo(cliente.situacaoIntegracao))),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => PaginaEdicaoCliente(

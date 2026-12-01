@@ -1,4 +1,5 @@
 import 'package:clientes/clientes.dart';
+import 'subcadastros_cliente.dart';
 import 'package:componentes_visuais/componentes_visuais.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,6 +29,7 @@ class _PaginaEdicaoClienteState extends State<PaginaEdicaoCliente> {
   );
   String? _erroNome;
   String? _erroRazao;
+  String? _erroSalvar;
   bool _salvando = false;
 
   @override
@@ -71,6 +73,7 @@ class _PaginaEdicaoClienteState extends State<PaginaEdicaoCliente> {
                 TextField(
                   key: const Key('cliente-nome-abreviado'),
                   controller: _nome,
+                  maxLength: 160,
                   decoration: InputDecoration(
                     labelText: 'Nome abreviado',
                     errorText: _erroNome,
@@ -80,6 +83,7 @@ class _PaginaEdicaoClienteState extends State<PaginaEdicaoCliente> {
                 TextField(
                   key: const Key('cliente-razao-social'),
                   controller: _razao,
+                  maxLength: 255,
                   decoration: InputDecoration(
                     labelText: 'Razão social',
                     errorText: _erroRazao,
@@ -88,35 +92,32 @@ class _PaginaEdicaoClienteState extends State<PaginaEdicaoCliente> {
                 SizedBox(height: tokens.espacamentoMedio),
                 TextField(
                   controller: _codigo,
+                  maxLength: 120,
                   decoration: const InputDecoration(
                     labelText: 'Código ERP padrão',
                     helperText: 'Cada unidade pode possuir um valor de exceção.',
                   ),
                 ),
                 SizedBox(height: tokens.espacamentoMedio),
+                if (_erroSalvar != null) Text(_erroSalvar!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                if (widget.cliente case final c?)
+                  ListTile(title: Text('Código ERP efetivo: ${c.codigoEfetivo(widget.controlador.unidadeAtual) ?? 'Pendente'}'),
+                    subtitle: Text(c.vinculo(widget.controlador.unidadeAtual)?['codigoErpExcecao'] == null
+                      ? 'Origem: cadastro mestre' : 'Origem: exceção da unidade')),
+                if (widget.cliente case final c?)
+                  ListTile(title: Text('Situação efetiva: ${c.situacaoEfetiva(widget.controlador.unidadeAtual)}'),
+                    subtitle: Text(c.vinculo(widget.controlador.unidadeAtual)?['situacaoExcecaoId'] == null
+                      ? 'Origem: cadastro mestre' : 'Origem: exceção da unidade')),
                 Card(
                   child: ListTile(
                     title: const Text('Situação de integração'),
-                    subtitle: Text(_rotulo(widget.cliente?.situacaoIntegracao)),
+                    subtitle: Text(_rotulo(widget.cliente?.situacaoErp)),
                   ),
                 ),
               ],
             ),
-            _AbaVazia(
-              icone: Icons.badge_outlined,
-              titulo: 'Documentos',
-              mensagem: 'CNPJ e demais documentos, com histórico de vigência.',
-            ),
-            _AbaVazia(
-              icone: Icons.location_on_outlined,
-              titulo: 'Endereços',
-              mensagem: 'Endereços fiscal, cobrança e entrega, incluindo padrões por tipo.',
-            ),
-            _AbaVazia(
-              icone: Icons.contact_phone_outlined,
-              titulo: 'Contatos',
-              mensagem: 'Meios de contato, finalidades e aplicativos de comunicação.',
-            ),
+            for (final grupo in ['documentos','enderecos','contatos'])
+              SubcadastrosCliente(grupo: grupo, controlador: widget.controlador, cliente: widget.cliente),
           ],
         ),
       ),
@@ -136,22 +137,18 @@ class _PaginaEdicaoClienteState extends State<PaginaEdicaoCliente> {
 
     setState(() => _salvando = true);
     final atual = widget.cliente;
-    await widget.controlador.salvar(
-      ModeloCliente(
-        id: atual?.id ?? '',
-        nomeAbreviado: nome,
-        razaoSocial: razao,
-        codigoErpPadrao: _codigo.text.trim().isEmpty ? null : _codigo.text.trim(),
-        situacaoPadraoId: atual?.situacaoPadraoId ?? '',
-        versao: atual?.versao ?? 0,
-        situacaoIntegracao:
-            atual?.situacaoIntegracao ?? SituacaoIntegracaoCliente.sincronizado,
-      ),
-    );
-    if (mounted && Navigator.of(context).canPop()) {
-      Navigator.of(context).pop();
-    } else if (mounted) {
-      setState(() => _salvando = false);
+    try {
+      final cliente = atual?.copiar(nomeAbreviado: nome, razaoSocial: razao,
+        codigoErpPadrao: _codigo.text.trim().isEmpty ? null : _codigo.text.trim()) ??
+        ModeloCliente(id: '', nomeAbreviado: nome, razaoSocial: razao,
+          codigoErpPadrao: _codigo.text.trim().isEmpty ? null : _codigo.text.trim(),
+          situacaoPadraoId: '', versao: 0, situacaoIntegracao: SituacaoIntegracaoCliente.pendente);
+      await widget.controlador.salvar(cliente);
+      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+    } catch (erro) {
+      if (mounted) setState(() => _erroSalvar = erro.toString());
+    } finally {
+      if (mounted) setState(() => _salvando = false);
     }
   }
 
@@ -161,39 +158,4 @@ class _PaginaEdicaoClienteState extends State<PaginaEdicaoCliente> {
     SituacaoIntegracaoCliente.conflito => 'Conflito',
     null => 'Ainda não sincronizado',
   };
-}
-
-class _AbaVazia extends StatelessWidget {
-  const _AbaVazia({
-    required this.icone,
-    required this.titulo,
-    required this.mensagem,
-  });
-
-  final IconData icone;
-  final String titulo;
-  final String mensagem;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokensVisuais;
-    return Center(
-      child: Card(
-        margin: EdgeInsets.all(tokens.espacamentoMedio),
-        child: Padding(
-          padding: EdgeInsets.all(tokens.espacamentoMedio),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icone, size: tokens.espacamentoMedio * 3),
-              SizedBox(height: tokens.espacamentoPequeno),
-              Text(titulo, style: Theme.of(context).textTheme.titleMedium),
-              SizedBox(height: tokens.espacamentoPequeno),
-              Text(mensagem, textAlign: TextAlign.center),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

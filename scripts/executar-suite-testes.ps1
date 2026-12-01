@@ -183,12 +183,12 @@ function Testar-PHPUnit {
 }
 
 function Testar-Flutter {
-    param([string]$Arquivo, [string]$Nome)
+    param([string]$Arquivo, [string]$Nome, [string[]]$Argumentos = @())
 
     $casos = [ordered]@{}
     $diagnosticos = [System.Collections.Generic.List[string]]::new()
     $sucesso = $null
-    $saida = @(flutter test --machine)
+    $saida = @(flutter test --machine @Argumentos)
     $codigo = $LASTEXITCODE
 
     foreach ($linha in $saida) {
@@ -313,6 +313,9 @@ VALKEY_PASSWORD=$senhaValkey
             Executar-ComandoComJUnit flutter @('analyze') -Arquivo $arquivoAnalise -Nome "Análise de frontend/$caminho"
             if (Test-Path -LiteralPath test -PathType Container) {
                 Testar-Flutter -Arquivo (Join-Path $relatorios $nomeArquivo) -Nome "frontend/$caminho"
+                if ($caminho -eq 'apps/administracao') {
+                    Testar-Flutter -Arquivo (Join-Path $relatorios 'flutter-administracao-chrome.xml') -Nome 'IndexedDB no Chrome' -Argumentos @('--platform', 'chrome', 'test/base_local_navegador_test.dart')
+                }
             }
         }
         finally {

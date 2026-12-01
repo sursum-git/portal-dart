@@ -106,6 +106,11 @@ final class ControladorClientes
                     : $this->metodoNaoPermitido($correlacao);
             }
 
+            if ($caminho === '/api/clientes/delta') {
+                return $metodo === 'GET' ? $this->delta($cabecalhos, $consulta, $correlacao)
+                    : $this->metodoNaoPermitido($correlacao);
+            }
+
             if ($caminho === '/api/clientes') {
                 return match ($metodo) {
                     'GET' => $this->listar($cabecalhos, $consulta, $correlacao),
@@ -223,6 +228,77 @@ final class ControladorClientes
             'limite' => $limite,
             'deslocamento' => $deslocamento,
         ], $correlacao);
+    }
+
+    private function delta(array $cabecalhos, array $consulta, string $correlacao): RespostaCliente
+    {
+        $contexto = $this->extrator->extrair($cabecalhos);
+        $unidade = $this->unidade($consulta);
+        $this->servico->autorizarConsulta($contexto, $unidade);
+        $cursor = $this->inteiro($consulta['cursor'] ?? 0, 'cursor');
+        if ($cursor < 0) {
+            throw new InvalidArgumentException('Cursor inválido.');
+        }
+        $propria = !$this->pdo->inTransaction();
+        if ($propria) {
+            $this->pdo->beginTransaction();
+        }
+        try {
+            if ($propria) {
+                $this->pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+            }
+            $escopo = [$contexto->contratanteId, $contexto->usuarioId, $unidade];
+            $anterior = [];
+            if ($cursor > 0) {
+                $ler = $this->pdo->prepare('SELECT manifesto FROM cursor_delta_cliente
+                    WHERE contratante_id = ? AND usuario_id = ? AND unidade_id = ? AND cursor = ?');
+                $ler->execute([...$escopo, $cursor]);
+                $conteudo = $ler->fetchColumn();
+                if ($conteudo === false) {
+                    throw new InvalidArgumentException('Cursor indisponível para esta sessão.');
+                }
+                $anterior = json_decode($conteudo, true, flags: JSON_THROW_ON_ERROR);
+            }
+            $atual = [];
+            $alteracoes = [];
+            $deslocamento = 0;
+            do {
+                $pagina = $this->servico->listar($contexto, $unidade,
+                    new FiltroClientes($contexto->contratanteId, limite: 200, deslocamento: $deslocamento));
+                $conflitos = $this->clientesComConflito($pagina, $unidade);
+                foreach ($pagina as $cliente) {
+                    $dados = $this->serializar($cliente, $unidade, $conflitos);
+                    $id = $cliente->id();
+                    $atual[$id] = ['hash' => hash('sha256', json_encode($dados, JSON_THROW_ON_ERROR)),
+                        'versao' => $cliente->versao()];
+                    if (($anterior[$id]['hash'] ?? null) !== $atual[$id]['hash']) {
+                        $alteracoes[] = ['registroId' => $id, 'versao' => $cliente->versao(),
+                            'excluido' => false, 'dados' => $dados];
+                    }
+                }
+                $deslocamento += count($pagina);
+            } while (count($pagina) === 200);
+            foreach (array_diff_key($anterior, $atual) as $id => $retirado) {
+                $alteracoes[] = ['registroId' => $id, 'versao' => $retirado['versao'], 'excluido' => true, 'dados' => []];
+            }
+            $proximo = $cursor;
+            if ($alteracoes !== []) {
+                $gravar = $this->pdo->prepare('INSERT INTO cursor_delta_cliente
+                    (contratante_id, usuario_id, unidade_id, manifesto) VALUES (?, ?, ?, ?) RETURNING cursor');
+                $gravar->execute([...$escopo, json_encode($atual, JSON_THROW_ON_ERROR)]);
+                $proximo = (int) $gravar->fetchColumn();
+            }
+            if ($propria) {
+                $this->pdo->commit();
+            }
+            return RespostaCliente::sucesso(200, ['cursorBase' => $cursor, 'cursor' => $proximo,
+                'alteracoes' => $alteracoes], $correlacao);
+        } catch (Throwable $erro) {
+            if ($propria && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $erro;
+        }
     }
 
     /** @param array<string, string|string[]> $cabecalhos @param array<string, mixed> $consulta */

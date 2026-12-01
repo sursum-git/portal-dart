@@ -63,7 +63,7 @@ Migração tecnológica incremental de um portal comercial para backend PHP 8.4,
 
 ## Ressalvas antes de produção
 
-- Persistência offline durável no navegador; desktop e mobile nativos já usam SQLite, enquanto o adaptador web ainda usa memória até receber WASM/IndexedDB.
+- O host de cada plataforma precisa entregar uma sessão autenticada pelo canal `portal/sessao` e notificar trocas/revogações em `portal/sessao/mudancas`. OAuth real ainda depende de configuração.
 - OAuth real Microsoft/Google.
 - Adaptadores reais de e-mail/Telegram.
 - Workers persistentes para filas/outbox.
@@ -216,6 +216,14 @@ Em `contratos/openapi/clientes.yaml`, o enum de `ErroConflito.codigo` inclui `le
 A [execução pós-merge #89](https://github.com/sursum-git/portal-dart/actions/runs/46727549282) validou o commit integrado `cbae328` com 223/223 casos JUnit aprovados, incluindo o smoke HTTP autenticado. [Relatórios JUnit](https://github.com/sursum-git/portal-dart/actions/runs/46727549282/artifacts/15532840887)
 
 Para implantar, atualize todos os gravadores de Clientes antes de aplicar a 013. Aplique a 014 antes de liberar o tráfego de escrita da API. Aplique a 015 e atualize todos os processos HTTP de escrita antes de liberar o tráfego que depende das garantias de idempotência V2.
+
+### Revisão Flutter da Task 8 — rodada 1
+
+O [PR #7](https://github.com/sursum-git/portal-dart/pull/7) parte de `87b9a4c`. O [RED #91](https://github.com/sursum-git/portal-dart/actions/runs/46730244373) confirmou 12 falhas na suíte Flutter. O [RED #92](https://github.com/sursum-git/portal-dart/actions/runs/46730972357) confirmou que a rota de delta devolvia 404. Os testes de transporte também cobrem a perda da resposta depois da gravação e a reabertura da base.
+
+A sessão da plataforma fornece origem, usuário, contratante, unidade, identificador de vínculo, token temporário e expiração. O vínculo permanece estável na renovação e muda a cada novo login. Sem sessão válida, o aplicativo pede login e não abre a base. SQLite e IndexedDB isolam registros, operações e cursor pela identidade completa. O legado sem identidade fica fora dos escopos autenticados. Os fluxos de subcadastro aceitam os IDs dos catálogos da unidade.
+
+A migração 016 guarda manifests de UUID, versão e resumo da projeção em cada cursor por contratante, usuário e unidade. O endpoint percorre o cadastro em páginas de 200 sob uma leitura consistente. A fila preserva cargas já enviadas, encadeia versões e separa o estado local do estado do ERP. A validação visual e a ligação do provedor OAuth ao host permanecem pendentes. Antes de produção, dimensionar o custo da varredura e da retenção dos manifests para o volume de cada contratante.
 
 ## Próximo passo
 

@@ -11,8 +11,14 @@ abstract interface class FonteRemotaClientes {
   Future<ModeloCliente> enviar(OperacaoLocal operacao);
 }
 
+abstract interface class FonteDeltaClientes {
+  Future<LoteDeltaLocal> delta(int cursor);
+  Future<ModeloCliente> consultar(String id);
+}
+
 final class ConflitoClienteRemoto implements Exception {
-  const ConflitoClienteRemoto(this.mensagem);
+  const ConflitoClienteRemoto(this.mensagem, [this.codigo = 'conflito_versao']);
+  final String codigo;
   final String mensagem;
   @override
   String toString() => mensagem;
@@ -26,7 +32,7 @@ final class FalhaClienteRemoto implements Exception {
   String toString() => mensagem;
 }
 
-final class ClienteApiClientes implements FonteRemotaClientes {
+final class ClienteApiClientes implements FonteRemotaClientes, FonteDeltaClientes {
   ClienteApiClientes({
     required http.Client clienteHttp,
     required Uri enderecoBase,
@@ -44,20 +50,55 @@ final class ClienteApiClientes implements FonteRemotaClientes {
 
   @override
   Future<List<ModeloCliente>> listar() async {
-    final resposta = await _clienteHttp.get(
-      _uri('/api/clientes', {'unidadeId': _unidadeId}),
-      headers: await _cabecalhos(),
-    );
-    final json = _decodificar(resposta);
-    final itens = json['itens'];
-    if (itens is! List) {
-      throw const FalhaClienteRemoto(500, 'Resposta de listagem de Clientes inválida.');
+    final clientes = <String, ModeloCliente>{};
+    var deslocamento = 0;
+    while (true) {
+      final resposta = await _clienteHttp.get(_uri('/api/clientes', {
+        'unidadeId': _unidadeId, 'limite': '200', 'deslocamento': deslocamento.toString(),
+      }), headers: await _cabecalhos());
+      final pagina = _decodificar(resposta);
+      final limite = pagina['limite'];
+      final itens = pagina['itens'];
+      if (pagina['deslocamento'] != deslocamento || limite is! int || limite < 1 || limite > 200 ||
+          itens is! List || itens.length > limite) throw const FormatException('Paginação inválida.');
+      for (final objeto in itens) {
+        final cliente = ModeloCliente.fromJson(Map<String, Object?>.from(objeto as Map));
+        if (cliente.id.isEmpty || clientes.containsKey(cliente.id)) {
+          throw const FormatException('Página inconsistente. Recarregue a listagem.');
+        }
+        clientes[cliente.id] = cliente;
+      }
+      if (itens.length < limite) return clientes.values.toList(growable: false);
+      deslocamento += itens.length;
     }
+  }
 
-    return itens
-        .whereType<Map>()
-        .map((item) => ModeloCliente.fromJson(Map<String, Object?>.from(item)))
-        .toList(growable: false);
+  @override
+  Future<LoteDeltaLocal> delta(int cursor) async {
+    final resposta = await _clienteHttp.get(_uri('/api/clientes/delta',
+      {'unidadeId': _unidadeId, 'cursor': cursor.toString()}), headers: await _cabecalhos());
+    final json = _decodificar(resposta);
+    if (json['cursorBase'] != cursor) throw const FormatException('Cursor de origem incompatível.');
+    final itens = json['alteracoes'] as List;
+    return LoteDeltaLocal(cursor: json['cursor'] as int, alteracoes: itens.map((item) {
+      final m = item as Map;
+      final id = m['registroId'] as String;
+      final excluido = m['excluido'] as bool;
+      final dados = excluido ? <String,Object?>{} : Map<String,Object?>.from(m['dados'] as Map);
+      if (!excluido && (dados['id'] != id || dados['versao'] != m['versao'])) {
+        throw const FormatException('Identidade/versão inválida no lote.');
+      }
+      if (!excluido) ModeloCliente.fromJson(dados);
+      return AlteracaoLocal(entidade: 'cliente', registroId: id, versao: m['versao'] as int,
+        dados: dados, excluido: excluido);
+    }).toList());
+  }
+
+  @override
+  Future<ModeloCliente> consultar(String id) async {
+    final resposta = await _clienteHttp.get(_uri('/api/clientes/$id', {'unidadeId': _unidadeId}),
+      headers: await _cabecalhos());
+    return ModeloCliente.fromJson(_decodificar(resposta));
   }
 
   @override
@@ -66,28 +107,46 @@ final class ClienteApiClientes implements FonteRemotaClientes {
       throw const FalhaClienteRemoto(405, 'Exclusão de Cliente não é permitida.');
     }
     final criacao = operacao.tipo == TipoOperacaoLocal.criar;
-    final corpo = Map<String, Object?>.from(operacao.dados)
-      ..['id'] = operacao.registroId
-      ..['unidadeId'] = _unidadeId;
-    if (!criacao) {
+    final dados = operacao.dados;
+    final grupo = dados['grupoFilho'] as String?;
+    final acao = dados['acaoFilho'];
+    final id = operacao.registroId;
+    var caminho = criacao ? '/api/clientes' : '/api/clientes/$id';
+    var metodo = criacao ? 'POST' : 'PATCH';
+    final corpo = <String,Object?>{'unidadeId': _unidadeId};
+    if (!criacao) corpo['versao'] = operacao.versaoBase;
+    if (grupo == null) {
+      if (criacao) corpo['id'] = id;
+      for (final campo in ['nomeAbreviado','razaoSocial','codigoErpPadrao']) {
+        if (dados.containsKey(campo)) corpo[campo] = dados[campo];
+      }
+      if (!criacao && (dados['situacaoPadraoId'] as String? ?? '').isNotEmpty) {
+        corpo['situacaoPadraoId'] = dados['situacaoPadraoId'];
+      }
+    } else {
+      if (!['documentos','enderecos','contatos'].contains(grupo)) throw ArgumentError.value(grupo);
+      final filho = dados['filhoId'] as String?;
+      caminho = '/api/clientes/$id/$grupo';
+      if (filho != null) caminho += '/${Uri.encodeComponent(filho)}';
+      if (acao == 'substituir') caminho += '/substituicoes';
+      if (acao == 'preferir') caminho += grupo == 'enderecos' ? '/padrao' : '/principal';
+      metodo = acao == 'corrigir' ? 'PATCH' : 'POST';
+      corpo.addAll(Map<String,Object?>.from(dados['corpo'] as Map));
       corpo['versao'] = operacao.versaoBase;
+      corpo['unidadeId'] = _unidadeId;
     }
-    corpo.remove('situacaoIntegracao');
-    if (corpo['situacaoPadraoId'] == '') {
-      corpo.remove('situacaoPadraoId');
-    }
-
     final cabecalhos = await _cabecalhos()
       ..['Content-Type'] = 'application/json'
       ..['Idempotency-Key'] = operacao.id;
-    final uri = _uri(criacao ? '/api/clientes' : '/api/clientes/${operacao.registroId}');
-    final resposta = criacao
+    final uri = _uri(caminho);
+    final resposta = metodo == 'POST'
         ? await _clienteHttp.post(uri, headers: cabecalhos, body: jsonEncode(corpo))
         : await _clienteHttp.patch(uri, headers: cabecalhos, body: jsonEncode(corpo));
     if (resposta.statusCode == 409) {
-      throw ConflitoClienteRemoto(_mensagem(resposta, 'Conflito ao salvar Cliente.'));
+      final erro = jsonDecode(utf8.decode(resposta.bodyBytes));
+      throw ConflitoClienteRemoto(_mensagem(resposta, 'Conflito ao salvar Cliente.'),
+        erro is Map ? erro['codigo'] as String? ?? 'conflito_versao' : 'conflito_versao');
     }
-
     return ModeloCliente.fromJson(_decodificar(resposta));
   }
 

@@ -12,6 +12,10 @@ void main() {
     final requisicoes = <http.Request>[];
     var versao = 3;
     final transporte = api((pedido) async {
+      if (pedido.url.path == '/api/clientes/delta') {
+        return http.Response(jsonEncode({'cursorBase': 0, 'cursor': 1, 'alteracoes': [
+          {'registroId': clienteId, 'versao': 3, 'excluido': false, 'dados': dados()}]}), 200);
+      }
       if (pedido.method == 'GET') {
         return http.Response(jsonEncode({'itens': [dados()], 'limite': 50, 'deslocamento': 0}), 200);
       }
