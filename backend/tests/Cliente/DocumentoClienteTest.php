@@ -177,6 +177,23 @@ return static function (SuiteCore $suite): void {
         igual('ABC-123', $servico->formatarIntegracao('ABC-123', $configuracao));
     });
 
+    $suite->adicionar('Máscara literal sem marcador preserva o documento e a integração sem máscara', static function () use ($tipo, $documento): void {
+        $servico = new ServicoDocumentosCliente();
+        $configuracao = $tipo(mascara: 'ISENTO');
+
+        igual('ISENTO', $documento($configuracao, valor: 'ISENTO')->valorPuro());
+        igual('ISENTO', $servico->formatarIntegracao('ISENTO', $configuracao));
+    });
+
+    $suite->adicionar('Máscara literal sem marcador preserva a exibição e a integração com máscara', static function () use ($tipo): void {
+        $servico = new ServicoDocumentosCliente();
+        $configuracao = $tipo(enviarComMascara: true, mascara: 'ISENTO');
+
+        igual('', $servico->formatarExibicao('', $configuracao));
+        igual('', $servico->formatarIntegracao('', $configuracao));
+        igual('ISENTO', $servico->formatarExibicao('ISENTO', $configuracao));
+    });
+
     $suite->adicionar('REG-CLI-029: correção altera somente o valor puro', static function () use ($tipo, $documento, $documentoId, $contratanteId, $clienteId): void {
         $servico = new ServicoDocumentosCliente();
         $configuracao = $tipo();
@@ -214,6 +231,18 @@ return static function (SuiteCore $suite): void {
         igual($novo, $vigente);
         igual(null, $vigente->fimEm());
         $servico->validarVigencias([$encerrado, $vigente]);
+    });
+
+    $suite->adicionar('Substituição recusa documento já encerrado e preserva seu fim', static function () use ($tipo, $documento, $novoId): void {
+        $servico = new ServicoDocumentosCliente();
+        $configuracao = $tipo();
+        $anterior = $documento($configuracao, fim: '2026-02-01T00:00:00Z');
+        $novo = $documento($configuracao, inicio: '2026-04-01T00:00:00Z', id: $novoId);
+
+        $erro = lanca(InvalidArgumentException::class, static fn () => $servico->substituir($anterior, $novo));
+
+        verdadeiro(str_contains($erro->getMessage(), 'vigente'));
+        igual('2026-02-01', $anterior->fimEm()?->format('Y-m-d'));
     });
 
     $suite->adicionar('Substituição rejeita mudança de contratante, Cliente ou tipo', static function () use ($tipo, $documento, $novoId): void {

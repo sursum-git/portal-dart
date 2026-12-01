@@ -24,6 +24,10 @@ final class ServicoDocumentosCliente
             throw new InvalidArgumentException('A substituição exige documentos com identificadores distintos.');
         }
 
+        if ($anterior->fimEm() !== null) {
+            throw new InvalidArgumentException('A substituição exige que o documento anterior esteja vigente.');
+        }
+
         if ($novo->inicioEm() <= $anterior->inicioEm()) {
             throw new InvalidArgumentException('O início do novo documento deve ser posterior ao início do anterior.');
         }

@@ -79,7 +79,7 @@ final readonly class TipoDocumento
 
     public function normalizarValor(string $valor): string
     {
-        if ($this->mascara === null) {
+        if ($this->mascara === null || !str_contains($this->mascara, '#')) {
             return $valor;
         }
 
@@ -93,7 +93,7 @@ final readonly class TipoDocumento
 
     public function formatarValor(string $valor): string
     {
-        if ($this->mascara === null) {
+        if ($this->mascara === null || !str_contains($this->mascara, '#')) {
             return $valor;
         }
 
