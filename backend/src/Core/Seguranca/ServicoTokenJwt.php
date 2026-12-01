@@ -17,6 +17,16 @@ final class ServicoTokenJwt
         $this->agora = \Closure::fromCallable($agora);
     }
 
+    /** Preserva as assinaturas emitidas com o segredo forte já provisionado. */
+    public static function doAmbiente(): self
+    {
+        $segredo = getenv('APP_SECRET');
+        if (!is_string($segredo) || strlen(trim($segredo)) < 32) {
+            throw new \RuntimeException('APP_SECRET deve conter pelo menos 32 bytes.');
+        }
+        return new self(hash('sha256', $segredo), static fn (): int => time());
+    }
+
     public function emitir(string $usuarioId, string $contratanteId, int $validadeSegundos = 900): string
     {
         $agora = ($this->agora)();

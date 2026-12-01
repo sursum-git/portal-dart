@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Cadastro de Clientes
-  version: 0.3.0
+  version: 0.4.0
   description: API autenticada do cadastro de Clientes por contratante, com concorrência otimista e suporte offline.
   license:
     name: Proprietária
@@ -32,8 +32,6 @@ paths:
         '200':
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
-            X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           description: Clientes encontrados
           content:
             application/json:
@@ -42,9 +40,14 @@ paths:
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
     post:
       operationId: criarCliente
       summary: Cria um Cliente e o habilita na unidade de origem
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
       requestBody:
         required: true
         content:
@@ -64,6 +67,10 @@ paths:
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/{id}:
     parameters:
       - {$ref: '#/components/parameters/ClienteId'}
@@ -87,9 +94,14 @@ paths:
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
     patch:
       operationId: alterarCliente
       summary: Altera dados do Cliente
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
       requestBody:
         required: true
         content:
@@ -111,32 +123,39 @@ paths:
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
         '409': {$ref: '#/components/responses/erroConflito'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/{id}/unidades:
     parameters:
       - {$ref: '#/components/parameters/ClienteId'}
     get:
       operationId: listarUnidadesCliente
       summary: Lista unidades vinculadas ao Cliente
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeIdConsulta'}
       responses:
         '200':
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
             X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           description: Unidades vinculadas
           content:
             application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/UnidadeCliente'}
+              schema: {$ref: '#/components/schemas/ListaUnidadeCliente'}
         '400': {$ref: '#/components/responses/erroRequisicao'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
     post:
       operationId: habilitarUnidadeCliente
       summary: Habilita a unidade do vínculo com controle de versão
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
       requestBody:
         required: true
         content:
@@ -148,6 +167,7 @@ paths:
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
             X-Versao: {$ref: '#/components/headers/Versao'}
+            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Cliente'}
@@ -157,32 +177,39 @@ paths:
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
         '409': {$ref: '#/components/responses/erroConflito'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/{id}/documentos:
     parameters:
       - {$ref: '#/components/parameters/ClienteId'}
     get:
       operationId: listarDocumentosCliente
       summary: Lista documentos do Cliente
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeIdConsulta'}
       responses:
         '200':
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
             X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           description: Lista de documentos
           content:
             application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/DocumentoCliente'}
+              schema: {$ref: '#/components/schemas/ListaDocumentoCliente'}
         '400': {$ref: '#/components/responses/erroRequisicao'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
     post:
       operationId: adicionarDocumentoCliente
       summary: Adiciona um documento ao Cliente
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
       requestBody:
         required: true
         content:
@@ -197,39 +224,46 @@ paths:
           description: Registro de documento criado
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/DocumentoCliente'}
+              schema: {$ref: '#/components/schemas/Cliente'}
         '400': {$ref: '#/components/responses/erroRequisicao'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
         '409': {$ref: '#/components/responses/erroConflito'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/{id}/enderecos:
     parameters:
       - {$ref: '#/components/parameters/ClienteId'}
     get:
       operationId: listarEnderecosCliente
       summary: Lista endereços do Cliente
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeIdConsulta'}
       responses:
         '200':
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
             X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           description: Lista de endereços
           content:
             application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/EnderecoCliente'}
+              schema: {$ref: '#/components/schemas/ListaEnderecoCliente'}
         '400': {$ref: '#/components/responses/erroRequisicao'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
     post:
       operationId: adicionarEnderecoCliente
       summary: Adiciona um endereço ao Cliente
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
       requestBody:
         required: true
         content:
@@ -244,38 +278,46 @@ paths:
           description: Registro de endereço criado
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/EnderecoCliente'}
+              schema: {$ref: '#/components/schemas/Cliente'}
         '400': {$ref: '#/components/responses/erroRequisicao'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/{id}/contatos:
     parameters:
       - {$ref: '#/components/parameters/ClienteId'}
     get:
       operationId: listarContatosCliente
       summary: Lista contatos do Cliente
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeIdConsulta'}
       responses:
         '200':
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
             X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           description: Lista de contatos
           content:
             application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/ContatoCliente'}
+              schema: {$ref: '#/components/schemas/ListaContatoCliente'}
         '400': {$ref: '#/components/responses/erroRequisicao'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
     post:
       operationId: adicionarContatoCliente
       summary: Adiciona um contato ao Cliente
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
       requestBody:
         required: true
         content:
@@ -290,239 +332,355 @@ paths:
           description: Registro de contato criado
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ContatoCliente'}
+              schema: {$ref: '#/components/schemas/Cliente'}
         '400': {$ref: '#/components/responses/erroRequisicao'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
-  /api/clientes/{id}/{colecao}/{registroId}:
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
+  /api/clientes/{id}/documentos/{registroId}:
     parameters:
       - {$ref: '#/components/parameters/ClienteId'}
-      - {$ref: '#/components/parameters/ColecaoRegistro'}
       - {$ref: '#/components/parameters/RegistroId'}
     patch:
-      operationId: corrigirRegistroCliente
+      operationId: corrigirDocumentoCliente
       summary: Corrige um registro preservando identidade e vigência
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/MutacaoRegistroCliente'}
+            schema: {$ref: '#/components/schemas/CorrecaoDocumentoCliente'}
       responses:
-        '200':
-          headers:
-            X-Correlacao: {$ref: '#/components/headers/Correlacao'}
-            X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
-          description: Agregado corrigido
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Cliente'}
+        '200': {$ref: '#/components/responses/clienteCorrigido'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
         '409': {$ref: '#/components/responses/erroConflito'}
-  /api/clientes/{id}/{colecao}/{registroId}/substituicoes:
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
+  /api/clientes/{id}/documentos/{registroId}/substituicoes:
     parameters:
       - {$ref: '#/components/parameters/ClienteId'}
-      - {$ref: '#/components/parameters/ColecaoRegistro'}
       - {$ref: '#/components/parameters/RegistroId'}
     post:
-      operationId: substituirRegistroCliente
+      operationId: substituirDocumentoCliente
       summary: Encerra o registro anterior e cria seu sucessor
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/MutacaoRegistroCliente'}
+            schema: {$ref: '#/components/schemas/SubstituicaoDocumentoCliente'}
       responses:
-        '201':
-          headers:
-            X-Correlacao: {$ref: '#/components/headers/Correlacao'}
-            X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
-          description: Agregado com o sucessor criado
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Cliente'}
+        '201': {$ref: '#/components/responses/clienteSubstituido'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
         '409': {$ref: '#/components/responses/erroConflito'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
+  /api/clientes/{id}/enderecos/{registroId}:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+      - {$ref: '#/components/parameters/RegistroId'}
+    patch:
+      operationId: corrigirEnderecoCliente
+      summary: Corrige um registro preservando identidade e vigência
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CorrecaoEnderecoCliente'}
+      responses:
+        '200': {$ref: '#/components/responses/clienteCorrigido'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '422': {$ref: '#/components/responses/erroValidacao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
+  /api/clientes/{id}/enderecos/{registroId}/substituicoes:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+      - {$ref: '#/components/parameters/RegistroId'}
+    post:
+      operationId: substituirEnderecoCliente
+      summary: Encerra o registro anterior e cria seu sucessor
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubstituicaoEnderecoCliente'}
+      responses:
+        '201': {$ref: '#/components/responses/clienteSubstituido'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '422': {$ref: '#/components/responses/erroValidacao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
+  /api/clientes/{id}/contatos/{registroId}:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+      - {$ref: '#/components/parameters/RegistroId'}
+    patch:
+      operationId: corrigirContatoCliente
+      summary: Corrige um registro preservando identidade e vigência
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CorrecaoContatoCliente'}
+      responses:
+        '200': {$ref: '#/components/responses/clienteCorrigido'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '422': {$ref: '#/components/responses/erroValidacao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
+  /api/clientes/{id}/contatos/{registroId}/substituicoes:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+      - {$ref: '#/components/parameters/RegistroId'}
+    post:
+      operationId: substituirContatoCliente
+      summary: Encerra o registro anterior e cria seu sucessor
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubstituicaoContatoCliente'}
+      responses:
+        '201': {$ref: '#/components/responses/clienteSubstituido'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '422': {$ref: '#/components/responses/erroValidacao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '409': {$ref: '#/components/responses/erroConflito'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/catalogos/situacoes:
     get:
       operationId: listarCatalogoSituacoesCliente
       summary: Lista situações de Cliente para o cadastro
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeIdConsulta'}
       responses:
         '200':
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
-            X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           description: Catálogo de situações de Cliente
           content:
             application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+              schema: {$ref: '#/components/schemas/ListaItemCatalogoCliente'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/catalogos/tipos-documento:
     get:
       operationId: listarCatalogoTiposDocumentoCliente
       summary: Lista tipos de documento para o cadastro
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeIdConsulta'}
       responses:
         '200':
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
-            X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           description: Catálogo de tipos de documento
           content:
             application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+              schema: {$ref: '#/components/schemas/ListaItemCatalogoCliente'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/catalogos/paises:
     get:
       operationId: listarCatalogoPaisesCliente
       summary: Lista países para o cadastro
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeIdConsulta'}
       responses:
         '200':
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
-            X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           description: Catálogo de países
           content:
             application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+              schema: {$ref: '#/components/schemas/ListaItemCatalogoCliente'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/catalogos/estados:
     get:
       operationId: listarCatalogoEstadosCliente
       summary: Lista estados para o cadastro
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeIdConsulta'}
       responses:
         '200':
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
-            X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           description: Catálogo de estados
           content:
             application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+              schema: {$ref: '#/components/schemas/ListaItemCatalogoCliente'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/catalogos/cidades:
     get:
       operationId: listarCatalogoCidadesCliente
       summary: Lista cidades para o cadastro
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeIdConsulta'}
       responses:
         '200':
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
-            X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           description: Catálogo de cidades
           content:
             application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+              schema: {$ref: '#/components/schemas/ListaItemCatalogoCliente'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/catalogos/bairros:
     get:
       operationId: listarCatalogoBairrosCliente
       summary: Lista bairros para o cadastro
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeIdConsulta'}
       responses:
         '200':
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
-            X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           description: Catálogo de bairros
           content:
             application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+              schema: {$ref: '#/components/schemas/ListaItemCatalogoCliente'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/catalogos/tipos-endereco:
     get:
       operationId: listarCatalogoTiposEnderecoCliente
       summary: Lista tipos de endereço para o cadastro
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeIdConsulta'}
       responses:
         '200':
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
-            X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           description: Catálogo de tipos de endereço
           content:
             application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+              schema: {$ref: '#/components/schemas/ListaItemCatalogoCliente'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/catalogos/tipos-contato:
     get:
       operationId: listarCatalogoTiposContatoCliente
       summary: Lista finalidades de contato para o cadastro
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeIdConsulta'}
       responses:
         '200':
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
-            X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           description: Catálogo de finalidades de contato
           content:
             application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+              schema: {$ref: '#/components/schemas/ListaItemCatalogoCliente'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/catalogos/aplicativos-comunicacao:
     get:
       operationId: listarCatalogoAplicativosComunicacaoCliente
       summary: Lista aplicativos de comunicação para o cadastro
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeIdConsulta'}
       responses:
         '200':
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
-            X-Versao: {$ref: '#/components/headers/Versao'}
-            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           description: Catálogo de aplicativos de comunicação
           content:
             application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
+              schema: {$ref: '#/components/schemas/ListaItemCatalogoCliente'}
         '401': {$ref: '#/components/responses/erroAutenticacao'}
         '403': {$ref: '#/components/responses/erroPermissao'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/{id}/contatos/{registroId}/principal:
     parameters:
       - {$ref: '#/components/parameters/ClienteId'}
@@ -530,6 +688,8 @@ paths:
     post:
       operationId: definirContatoPrincipalCliente
       summary: Define o contato principal para a finalidade no instante informado
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
       requestBody:
         required: true
         content:
@@ -541,6 +701,7 @@ paths:
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
             X-Versao: {$ref: '#/components/headers/Versao'}
+            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Cliente'}
@@ -550,6 +711,9 @@ paths:
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
         '409': {$ref: '#/components/responses/erroConflito'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/{id}/enderecos/{registroId}/padrao:
     parameters:
       - {$ref: '#/components/parameters/ClienteId'}
@@ -557,6 +721,8 @@ paths:
     post:
       operationId: definirEnderecoPadraoCliente
       summary: Define o endereço padrão para o tipo no instante informado
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
       requestBody:
         required: true
         content:
@@ -568,6 +734,7 @@ paths:
           headers:
             X-Correlacao: {$ref: '#/components/headers/Correlacao'}
             X-Versao: {$ref: '#/components/headers/Versao'}
+            X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Cliente'}
@@ -577,6 +744,9 @@ paths:
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
         '409': {$ref: '#/components/responses/erroConflito'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
   /api/clientes/catalogos/{catalogo}/{registroId}:
     parameters:
       - name: catalogo
@@ -589,6 +759,8 @@ paths:
     put:
       operationId: manterItemCatalogoCliente
       summary: Cria ou altera um item com a permissão manter_catalogo e a versão esperada
+      parameters:
+        - {$ref: '#/components/parameters/ChaveIdempotencia'}
       requestBody:
         required: true
         content:
@@ -609,6 +781,39 @@ paths:
         '404': {$ref: '#/components/responses/erroNaoEncontrado'}
         '409': {$ref: '#/components/responses/erroConflito'}
         '422': {$ref: '#/components/responses/erroValidacao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
+  /api/clientes/{id}/historico:
+    parameters:
+      - {$ref: '#/components/parameters/ClienteId'}
+    get:
+      operationId: consultarHistoricoCliente
+      summary: Consulta auditoria por versão crescente com a permissão consultar_historico
+      parameters:
+        - {$ref: '#/components/parameters/UnidadeIdConsulta'}
+        - name: limite
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+        - name: deslocamento
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        '200':
+          description: Página do histórico na unidade selecionada
+          headers:
+            X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ListaHistoricoCliente'}
+        '401': {$ref: '#/components/responses/erroAutenticacao'}
+        '403': {$ref: '#/components/responses/erroPermissao'}
+        '404': {$ref: '#/components/responses/erroNaoEncontrado'}
+        '422': {$ref: '#/components/responses/erroValidacao'}
+        '400': {$ref: '#/components/responses/erroRequisicao'}
+        '405': {$ref: '#/components/responses/erroMetodo'}
+        '500': {$ref: '#/components/responses/erroInterno'}
+        '503': {$ref: '#/components/responses/erroIndisponivel'}
 components:
   headers:
     Correlacao:
@@ -626,6 +831,12 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    ChaveIdempotencia:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Identifica uma escrita do usuário na unidade e rota. O reenvio recupera a resposta original.
+      schema: {type: string, minLength: 1, maxLength: 190, pattern: '^[\x21-\x2b\x2d-\x7e]+$'}
     UnidadeIdConsulta:
       name: unidadeId
       in: query
@@ -637,13 +848,6 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
-    ColecaoRegistro:
-      name: colecao
-      in: path
-      required: true
-      schema:
-        type: string
-        enum: [documentos, enderecos, contatos]
     ClienteId:
       name: id
       in: path
@@ -651,33 +855,84 @@ components:
       description: Identificador interno do Cliente
       schema: {type: string, format: uuid}
   responses:
+    clienteCorrigido:
+      headers:
+        X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+        X-Versao: {$ref: '#/components/headers/Versao'}
+        X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
+      description: Agregado corrigido
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Cliente'}
+    clienteSubstituido:
+      headers:
+        X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+        X-Versao: {$ref: '#/components/headers/Versao'}
+        X-Situacao-Integracao: {$ref: '#/components/headers/SituacaoIntegracao'}
+      description: Agregado com o sucessor criado
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Cliente'}
     erroRequisicao:
       description: Requisição inválida
+      headers:
+        X-Correlacao: {$ref: '#/components/headers/Correlacao'}
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Erro'}
     erroAutenticacao:
       description: Autenticação necessária
+      headers:
+        X-Correlacao: {$ref: '#/components/headers/Correlacao'}
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Erro'}
     erroPermissao:
       description: Acesso não autorizado
+      headers:
+        X-Correlacao: {$ref: '#/components/headers/Correlacao'}
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Erro'}
     erroNaoEncontrado:
       description: Recurso não encontrado
+      headers:
+        X-Correlacao: {$ref: '#/components/headers/Correlacao'}
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Erro'}
     erroConflito:
-      description: Conflito com o estado atual do cadastro
+      description: 'Conflito de escrita. Códigos: conflito_versao, conflito_dados, catalogo_em_uso, conflito_idempotencia, recibo_legado_ambiguo, legado_inconclusivo e operacao_em_andamento.'
+      headers:
+        X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErroConflito'}
+    erroValidacao:
+      description: Dados incompatíveis com o cadastro. O código numero_json_invalido identifica inteiros ou decimais fora da representação numérica aceita.
+      headers:
+        X-Correlacao: {$ref: '#/components/headers/Correlacao'}
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Erro'}
-    erroValidacao:
-      description: Dados válidos em JSON, porém incompatíveis com as regras do cadastro
+    erroInterno:
+      description: Falha interna ao executar a operação
+      headers:
+        X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Erro'}
+    erroIndisponivel:
+      description: Serviço ou configuração indisponível
+      headers:
+        X-Correlacao: {$ref: '#/components/headers/Correlacao'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Erro'}
+    erroMetodo:
+      description: Método HTTP não permitido para a rota
+      headers:
+        X-Correlacao: {$ref: '#/components/headers/Correlacao'}
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Erro'}
@@ -707,6 +962,63 @@ components:
         contatos:
           type: array
           items: {$ref: '#/components/schemas/ContatoCliente'}
+    ListaHistoricoCliente:
+      type: object
+      required: [itens, limite, deslocamento]
+      properties:
+        limite: {type: integer, minimum: 1, maximum: 200}
+        deslocamento: {type: integer, minimum: 0}
+        itens:
+          type: array
+          items:
+            type: object
+            required: [versaoAnterior, versaoNova, correlacao, ocorridoEm, antes, depois]
+            properties:
+              versaoAnterior: {type: integer, minimum: 0}
+              versaoNova: {type: integer, minimum: 1}
+              correlacao: {type: string, format: uuid}
+              ocorridoEm: {type: string, format: date-time}
+              antes: {type: object}
+              depois: {type: object}
+    ListaUnidadeCliente:
+      type: object
+      required: [itens, versao]
+      properties:
+        versao: {type: integer, minimum: 1}
+        itens:
+          type: array
+          items: {$ref: '#/components/schemas/UnidadeCliente'}
+    ListaDocumentoCliente:
+      type: object
+      required: [itens, versao]
+      properties:
+        versao: {type: integer, minimum: 1}
+        itens:
+          type: array
+          items: {$ref: '#/components/schemas/DocumentoCliente'}
+    ListaEnderecoCliente:
+      type: object
+      required: [itens, versao]
+      properties:
+        versao: {type: integer, minimum: 1}
+        itens:
+          type: array
+          items: {$ref: '#/components/schemas/EnderecoCliente'}
+    ListaContatoCliente:
+      type: object
+      required: [itens, versao]
+      properties:
+        versao: {type: integer, minimum: 1}
+        itens:
+          type: array
+          items: {$ref: '#/components/schemas/ContatoCliente'}
+    ListaItemCatalogoCliente:
+      type: object
+      required: [itens]
+      properties:
+        itens:
+          type: array
+          items: {$ref: '#/components/schemas/ItemCatalogoCliente'}
     ListaClientes:
       type: object
       required: [itens, limite, deslocamento]
@@ -780,6 +1092,8 @@ components:
       type: object
       required: [versao, unidadeId, tipoDocumentoId, valor, inicioEm]
       properties:
+        id: {type: string, format: uuid}
+        origem: {type: string, minLength: 1}
         versao: {type: integer, format: int64, minimum: 1}
         unidadeId: {type: string, format: uuid}
         tipoDocumentoId: {type: string, format: uuid}
@@ -787,16 +1101,29 @@ components:
         inicioEm: {type: string, format: date-time}
         fimEm: {type: [string, 'null'], format: date-time}
     DocumentoCliente:
-      allOf:
-        - {$ref: '#/components/schemas/InclusaoDocumentoCliente'}
-        - type: object
-          required: [id]
-          properties:
-            id: {type: string, format: uuid, readOnly: true}
+      type: object
+      required: [id, origem, tipoDocumentoId, valor, inicioEm, fimEm]
+      properties:
+        id: {type: string, format: uuid}
+        origem: {type: string, minLength: 1}
+        tipoDocumentoId: {type: string, format: uuid}
+        valor: {type: string, minLength: 1, maxLength: 255}
+        inicioEm: {type: string, format: date-time}
+        fimEm: {type: [string, 'null'], format: date-time}
     InclusaoEnderecoCliente:
       type: object
       required: [versao, unidadeId, paisId, logradouro]
+      allOf:
+        - if: {required: [cidadeId], properties: {cidadeId: {type: string}}}
+          then: {required: [estadoId], properties: {estadoId: {type: string}}}
+        - if: {required: [bairroId], properties: {bairroId: {type: string}}}
+          then: {required: [cidadeId], properties: {cidadeId: {type: string}}}
+        - if: {required: [semNumero], properties: {semNumero: {const: true}}}
+          then: {properties: {numero: {type: 'null'}}}
+          else: {required: [numero], properties: {numero: {type: string, minLength: 1}}}
       properties:
+        id: {type: string, format: uuid}
+        origem: {type: string, minLength: 1}
         versao: {type: integer, format: int64, minimum: 1}
         unidadeId: {type: string, format: uuid}
         paisId: {type: string, format: uuid}
@@ -805,7 +1132,7 @@ components:
         bairroId: {type: [string, 'null'], format: uuid}
         cep: {type: [string, 'null'], maxLength: 20}
         logradouro: {type: string, minLength: 1, maxLength: 255}
-        numero: {type: [string, 'null'], maxLength: 32}
+        numero: {type: [string, 'null'], maxLength: 32, pattern: '\S'}
         complemento: {type: [string, 'null'], maxLength: 255}
         semNumero: {type: boolean}
         cepGenerico: {type: boolean}
@@ -817,21 +1144,54 @@ components:
           type: array
           items:
             type: object
+            additionalProperties: false
             required: [tipoId]
             properties:
               tipoId: {type: string, format: uuid}
               padrao: {type: boolean, default: false}
     EnderecoCliente:
+      type: object
+      required: [id, origem, paisId, estadoId, cidadeId, bairroId, cep, logradouro, numero, complemento, semNumero, cepGenerico, latitude, longitude, inicioEm, fimEm, tipos]
       allOf:
-        - {$ref: '#/components/schemas/InclusaoEnderecoCliente'}
-        - type: object
-          required: [id, inicioEm]
-          properties:
-            id: {type: string, format: uuid, readOnly: true}
+        - if: {required: [cidadeId], properties: {cidadeId: {type: string}}}
+          then: {required: [estadoId], properties: {estadoId: {type: string}}}
+        - if: {required: [bairroId], properties: {bairroId: {type: string}}}
+          then: {required: [cidadeId], properties: {cidadeId: {type: string}}}
+        - if: {required: [semNumero], properties: {semNumero: {const: true}}}
+          then: {properties: {numero: {type: 'null'}}}
+          else: {required: [numero], properties: {numero: {type: string, minLength: 1}}}
+      properties:
+        id: {type: string, format: uuid}
+        origem: {type: string, minLength: 1}
+        paisId: {type: string, format: uuid}
+        estadoId: {type: [string, 'null'], format: uuid}
+        cidadeId: {type: [string, 'null'], format: uuid}
+        bairroId: {type: [string, 'null'], format: uuid}
+        cep: {type: [string, 'null'], maxLength: 20}
+        logradouro: {type: string, minLength: 1, maxLength: 255}
+        numero: {type: [string, 'null'], maxLength: 32, pattern: '\S'}
+        complemento: {type: [string, 'null'], maxLength: 255}
+        semNumero: {type: boolean}
+        cepGenerico: {type: boolean}
+        latitude: {type: [number, 'null'], minimum: -90, maximum: 90}
+        longitude: {type: [number, 'null'], minimum: -180, maximum: 180}
+        inicioEm: {type: string, format: date-time}
+        fimEm: {type: [string, 'null'], format: date-time}
+        tipos:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [tipoId, padrao]
+            properties:
+              tipoId: {type: string, format: uuid}
+              padrao: {type: boolean, default: false}
     InclusaoContatoCliente:
       type: object
       required: [versao, unidadeId, meio, valor]
       properties:
+        id: {type: string, format: uuid}
+        origem: {type: string, minLength: 1}
         versao: {type: integer, format: int64, minimum: 1}
         unidadeId: {type: string, format: uuid}
         meio: {type: string, minLength: 1, maxLength: 80}
@@ -842,7 +1202,8 @@ components:
           type: array
           items:
             type: object
-            required: [tipoContatoId, principal]
+            additionalProperties: false
+            required: [tipoContatoId]
             properties:
               tipoContatoId: {type: string, format: uuid}
               principal: {type: boolean}
@@ -850,27 +1211,124 @@ components:
           type: array
           items: {type: string, format: uuid}
     ContatoCliente:
-      allOf:
-        - {$ref: '#/components/schemas/InclusaoContatoCliente'}
-        - type: object
-          required: [id, inicioEm]
-          properties:
-            id: {type: string, format: uuid, readOnly: true}
-    MutacaoRegistroCliente:
+      type: object
+      required: [id, origem, meio, valor, inicioEm, fimEm, finalidades, aplicativosComunicacaoIds]
+      properties:
+        id: {type: string, format: uuid}
+        origem: {type: string, minLength: 1}
+        meio: {type: string, minLength: 1, maxLength: 80}
+        valor: {type: string, minLength: 1, maxLength: 255}
+        inicioEm: {type: string, format: date-time}
+        fimEm: {type: [string, 'null'], format: date-time}
+        finalidades:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [tipoContatoId, principal]
+            properties:
+              tipoContatoId: {type: string, format: uuid}
+              principal: {type: boolean}
+        aplicativosComunicacaoIds:
+          type: array
+          items: {type: string, format: uuid}
+    CorrecaoDocumentoCliente:
       type: object
       required: [versao, unidadeId]
+      minProperties: 3
+      additionalProperties: false
       properties:
         versao: {type: integer, format: int64, minimum: 1}
         unidadeId: {type: string, format: uuid}
-      additionalProperties: true
+        valor: {type: string, minLength: 1, maxLength: 255}
+    SubstituicaoDocumentoCliente:
+      type: object
+      description: O sucessor herda o tipo do documento vigente quando o tipo é omitido.
+      additionalProperties: false
+      required: [versao, unidadeId, valor, inicioEm]
+      properties:
+        id: {type: string, format: uuid}
+        origem: {type: string, minLength: 1}
+        versao: {type: integer, format: int64, minimum: 1}
+        unidadeId: {type: string, format: uuid}
+        tipoDocumentoId: {type: string, format: uuid}
+        valor: {type: string, minLength: 1, maxLength: 255}
+        inicioEm: {type: string, format: date-time}
+        fimEm: {type: [string, 'null'], format: date-time}
+    CorrecaoEnderecoCliente:
+      type: object
+      required: [versao, unidadeId]
+      minProperties: 3
+      additionalProperties: false
+      description: Os campos omitidos conservam o valor vigente. O servidor valida o endereço resultante completo.
+      allOf:
+        - if: {required: [cidadeId], properties: {cidadeId: {type: string}}}
+          then: {properties: {estadoId: {type: string}}}
+        - if: {required: [bairroId], properties: {bairroId: {type: string}}}
+          then: {properties: {cidadeId: {type: string}, estadoId: {type: string}}}
+        - if: {required: [semNumero], properties: {semNumero: {const: true}}}
+          then: {properties: {numero: {type: 'null'}}}
+        - if: {required: [semNumero], properties: {semNumero: {const: false}}}
+          then: {properties: {numero: {type: string, minLength: 1}}}
+      properties:
+        versao: {type: integer, format: int64, minimum: 1}
+        unidadeId: {type: string, format: uuid}
+        paisId: {type: string, format: uuid}
+        estadoId: {type: [string, 'null'], format: uuid}
+        cidadeId: {type: [string, 'null'], format: uuid}
+        bairroId: {type: [string, 'null'], format: uuid}
+        cep: {type: [string, 'null'], maxLength: 20}
+        logradouro: {type: string, minLength: 1, maxLength: 255}
+        numero: {type: [string, 'null'], maxLength: 32, pattern: '\S'}
+        complemento: {type: [string, 'null'], maxLength: 255}
+        semNumero: {type: boolean}
+        cepGenerico: {type: boolean}
+        latitude: {type: [number, 'null'], minimum: -90, maximum: 90}
+        longitude: {type: [number, 'null'], minimum: -180, maximum: 180}
+        origem: {type: string, minLength: 1}
+    SubstituicaoEnderecoCliente:
+      allOf:
+        - {$ref: '#/components/schemas/InclusaoEnderecoCliente'}
+        - type: object
+          required: [inicioEm]
+          properties:
+            inicioEm: {type: string, format: date-time}
+      unevaluatedProperties: false
+    CorrecaoContatoCliente:
+      type: object
+      required: [versao, unidadeId]
+      minProperties: 3
+      additionalProperties: false
+      properties:
+        versao: {type: integer, format: int64, minimum: 1}
+        unidadeId: {type: string, format: uuid}
+        meio: {type: string, minLength: 1, maxLength: 80}
+        valor: {type: string, minLength: 1, maxLength: 255}
+        origem: {type: string, minLength: 1}
+    SubstituicaoContatoCliente:
+      allOf:
+        - {$ref: '#/components/schemas/InclusaoContatoCliente'}
+        - type: object
+          required: [inicioEm]
+          properties:
+            inicioEm: {type: string, format: date-time}
+      unevaluatedProperties: false
     ItemCatalogoCliente:
       type: object
-      required: [id, nome]
+      required: [id, nome, versao]
       properties:
         id: {type: string, format: uuid}
         nome: {type: string}
         codigo: {type: [string, 'null']}
         versao: {type: integer, minimum: 0}
+    ErroConflito:
+      allOf:
+        - {$ref: '#/components/schemas/Erro'}
+        - type: object
+          properties:
+            codigo:
+              type: string
+              enum: [conflito_versao, conflito_dados, catalogo_em_uso, conflito_idempotencia, recibo_legado_ambiguo, legado_inconclusivo, operacao_em_andamento]
     Erro:
       type: object
       required: [codigo, mensagem, correlacao]

@@ -38,7 +38,7 @@ return static function (SuiteCore $suite): void {
             $resposta = $http['controlador']->rotear(
                 'GET',
                 '/api/clientes',
-                $http['cabecalhos'],
+                $http['cabecalhos'] + ['Idempotency-Key' => uuidPersistenciaCliente($banco)],
                 ['unidadeId' => $ids['outra_unidade']],
                 [],
                 uuidPersistenciaCliente($banco),
@@ -86,7 +86,7 @@ return static function (SuiteCore $suite): void {
             $primeira = $http['controlador']->rotear(
                 'GET',
                 '/api/clientes',
-                $http['cabecalhos'],
+                $http['cabecalhos'] + ['Idempotency-Key' => uuidPersistenciaCliente($banco)],
                 ['unidadeId' => $ids['unidade'], 'limite' => 1, 'deslocamento' => 0],
                 [],
                 uuidPersistenciaCliente($banco),
@@ -94,7 +94,7 @@ return static function (SuiteCore $suite): void {
             $segunda = $http['controlador']->rotear(
                 'GET',
                 '/api/clientes',
-                $http['cabecalhos'],
+                $http['cabecalhos'] + ['Idempotency-Key' => uuidPersistenciaCliente($banco)],
                 ['unidadeId' => $ids['unidade'], 'limite' => 1, 'deslocamento' => 1],
                 [],
                 uuidPersistenciaCliente($banco),
@@ -103,7 +103,7 @@ return static function (SuiteCore $suite): void {
             igual(200, $primeira->status);
             igual($clienteAlfa->id(), $primeira->corpo['itens'][0]['id']);
             igual($clienteBeta->id(), $segunda->corpo['itens'][0]['id']);
-            igual('sincronizado', $primeira->corpo['itens'][0]['situacaoIntegracao']);
+            igual('pendente', $primeira->corpo['itens'][0]['situacaoIntegracao']);
             verdadeiro(!array_key_exists('contratanteId', $primeira->corpo['itens'][0]));
             verdadeiro(!str_contains(json_encode($primeira->corpo, JSON_THROW_ON_ERROR), $outro['contratante']));
         });
@@ -117,7 +117,7 @@ return static function (SuiteCore $suite): void {
             $invalida = $http['controlador']->rotear(
                 'POST',
                 '/api/clientes',
-                $http['cabecalhos'],
+                $http['cabecalhos'] + ['Idempotency-Key' => uuidPersistenciaCliente($banco)],
                 [],
                 [
                     'id' => uuidPersistenciaCliente($banco),
@@ -133,7 +133,7 @@ return static function (SuiteCore $suite): void {
             $criada = $http['controlador']->rotear(
                 'POST',
                 '/api/clientes',
-                $http['cabecalhos'],
+                $http['cabecalhos'] + ['Idempotency-Key' => uuidPersistenciaCliente($banco)],
                 [],
                 [
                     'id' => $clienteId,
@@ -150,7 +150,7 @@ return static function (SuiteCore $suite): void {
             $alterada = $http['controlador']->rotear(
                 'PATCH',
                 '/api/clientes/' . $clienteId,
-                $http['cabecalhos'],
+                $http['cabecalhos'] + ['Idempotency-Key' => uuidPersistenciaCliente($banco)],
                 [],
                 ['unidadeId' => $ids['unidade'], 'versao' => 1, 'codigoErpPadrao' => 'ERP-1'],
                 $correlacao,
@@ -161,7 +161,7 @@ return static function (SuiteCore $suite): void {
             $conflito = $http['controlador']->rotear(
                 'PATCH',
                 '/api/clientes/' . $clienteId,
-                $http['cabecalhos'],
+                $http['cabecalhos'] + ['Idempotency-Key' => uuidPersistenciaCliente($banco)],
                 [],
                 ['unidadeId' => $ids['unidade'], 'versao' => 1, 'codigoErpPadrao' => 'ERP-VELHO'],
                 $correlacao,
@@ -181,7 +181,7 @@ return static function (SuiteCore $suite): void {
             $editor = prepararControladorHttpCliente($banco, $ids, ['alterar']);
             $gestor = prepararControladorHttpCliente($banco, $ids, ['alterar', 'alterar_situacao']);
             $enviar = fn (array $http, array $corpo) => $http['controlador']->rotear(
-                'PATCH', $url, $http['cabecalhos'], [], $corpo, uuidPersistenciaCliente($banco),
+                'PATCH', $url, $http['cabecalhos'] + ['Idempotency-Key' => uuidPersistenciaCliente($banco)], [], $corpo, uuidPersistenciaCliente($banco),
             );
             igual(403, $enviar($editor, $dados)->status);
             igual(1, count(historicoPersistenciaCliente($banco, $id)));
@@ -201,7 +201,7 @@ return static function (SuiteCore $suite): void {
             [, $id] = cenarioServicoCliente($banco, $ids);
             $http = prepararControladorHttpCliente($banco, $ids, ['alterar', 'manter_catalogo']);
             $enviar = fn (string $metodo, string $rota, array $dados) => $http['controlador']->rotear(
-                $metodo, $rota, $http['cabecalhos'] + ['X-Unidade-Id' => $ids['unidade']], [], $dados,
+                $metodo, $rota, $http['cabecalhos'] + ['Idempotency-Key' => uuidPersistenciaCliente($banco), 'X-Unidade-Id' => $ids['unidade']], [], $dados + ['unidadeId' => $ids['unidade']],
                 uuidPersistenciaCliente($banco),
             );
             $rota = '/api/clientes/' . $id . '/unidades';
@@ -225,7 +225,7 @@ return static function (SuiteCore $suite): void {
             $http = prepararControladorHttpCliente($banco, $ids, ['alterar']);
             $rota = '/api/clientes/' . $id . '/documentos';
             $doc = uuidPersistenciaCliente($banco);
-            $enviar = fn ($metodo, $url, $dados) => $http['controlador']->rotear($metodo, $url, $http['cabecalhos'],
+            $enviar = fn ($metodo, $url, $dados) => $http['controlador']->rotear($metodo, $url, $http['cabecalhos'] + ['Idempotency-Key' => uuidPersistenciaCliente($banco)],
                 [], $dados + ['unidadeId' => $ids['unidade']], uuidPersistenciaCliente($banco));
             igual(201, $enviar('POST', $rota, ['versao' => 1, 'id' => $doc, 'tipoDocumentoId' => $ids['tipo_documento'],
                 'valor' => '12345678000190', 'inicioEm' => '2026-01-01T00:00:00Z'])->status);
@@ -246,7 +246,7 @@ return static function (SuiteCore $suite): void {
             [, $id] = cenarioServicoCliente($banco, $ids);
             $http = prepararControladorHttpCliente($banco, $ids, ['alterar']);
             $rota = '/api/clientes/' . $id;
-            $enviar = fn ($url, $dados) => $http['controlador']->rotear('POST', $rota . $url, $http['cabecalhos'],
+            $enviar = fn ($url, $dados) => $http['controlador']->rotear('POST', $rota . $url, $http['cabecalhos'] + ['Idempotency-Key' => uuidPersistenciaCliente($banco)],
                 [], $dados + ['unidadeId' => $ids['unidade']], uuidPersistenciaCliente($banco));
             $contato = uuidPersistenciaCliente($banco);
             $inicio = '2026-01-01T00:00:00Z';
@@ -256,7 +256,7 @@ return static function (SuiteCore $suite): void {
                 'momento' => '2027-01-01T00:00:00Z']);
             igual(200, $escolha->status);
             igual(false, $escolha->corpo['contatos'][0]['finalidades'][0]['principal']);
-            $indevida = $http['controlador']->rotear('PATCH', $rota . '/contatos/' . $contato, $http['cabecalhos'], [], [
+            $indevida = $http['controlador']->rotear('PATCH', $rota . '/contatos/' . $contato, $http['cabecalhos'] + ['Idempotency-Key' => uuidPersistenciaCliente($banco)], [], [
                 'unidadeId' => $ids['unidade'], 'versao' => 3,
                 'finalidades' => [['tipoContatoId' => $ids['tipo_contato'], 'principal' => true]],
             ], uuidPersistenciaCliente($banco));
@@ -285,7 +285,7 @@ return static function (SuiteCore $suite): void {
                 situacaoIncompleta: SituacaoCliente::criar($situacao, 'incompleto', 'incompleto'));
             (new RepositorioClientesPdo($banco))->salvar($parcial);
             $http = prepararControladorHttpCliente($banco, $ids, ['alterar', 'alterar_situacao']);
-            $resposta = $http['controlador']->rotear('PATCH', '/api/clientes/' . $id, $http['cabecalhos'], [], [
+            $resposta = $http['controlador']->rotear('PATCH', '/api/clientes/' . $id, $http['cabecalhos'] + ['Idempotency-Key' => uuidPersistenciaCliente($banco)], [], [
                 'versao' => 1, 'unidadeId' => $ids['unidade'], 'situacaoPadraoId' => $ids['situacao_ativa'],
                 'nomeAbreviado' => 'Completo', 'razaoSocial' => 'Completo Ltda',
             ], uuidPersistenciaCliente($banco));

@@ -56,6 +56,28 @@ return static function (SuiteCore $suite): void {
             }
         }
 
+        foreach ($rotas as $caminho => $conteudo) {
+            foreach (lerSecoesContratoCliente($conteudo, 4) as $metodo => $operacao) {
+                if ($metodo === 'parameters') { continue; }
+                $partes = lerSecoesContratoCliente($operacao, 6);
+                $parametro = $metodo === 'get' ? 'UnidadeIdConsulta' : 'ChaveIdempotencia';
+                verdadeiro(str_contains($partes['parameters'] ?? '', $parametro), "$metodo $caminho exige $parametro.");
+                $respostas = lerSecoesContratoCliente($partes['responses'], 8);
+                foreach (($metodo === 'get' ? [422, 500, 503] : [409, 422, 500, 503]) as $status) {
+                    verdadeiro(isset($respostas[$status]), "Resposta $status ausente de $metodo $caminho.");
+                }
+            }
+        }
+        foreach (['documentos', 'enderecos', 'contatos'] as $colecao) {
+            $metodos = lerSecoesContratoCliente($rotas["/api/clientes/{id}/$colecao"], 4);
+            verdadeiro(str_contains($metodos['post'], "schema: {\$ref: '#/components/schemas/Cliente'}"));
+        }
+        foreach (['documentos', 'enderecos', 'contatos'] as $colecao) {
+            foreach (['patch' => '', 'post' => '/substituicoes'] as $metodo => $sufixo) {
+                $caminho = "/api/clientes/{id}/$colecao/{registroId}$sufixo";
+                verdadeiro(isset($rotas[$caminho]), "Contrato específico ausente: $metodo $caminho");
+            }
+        }
         $componentes = lerSecoesContratoCliente($raiz['components'] ?? '', 2);
         $esquemas = lerSecoesContratoCliente($componentes['schemas'] ?? '', 4);
         foreach ([

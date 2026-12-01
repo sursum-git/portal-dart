@@ -31,16 +31,17 @@ final readonly class RegistradorAuditoriaPdo
     }
 
     /** @return list<array<string, mixed>> */
-    public function historico(string $contratanteId, string $tipo, string $registroId): array
+    public function historico(string $contratanteId, string $tipo, string $registroId,
+        ?int $limite = null, int $deslocamento = 0): array
     {
         $consulta = $this->pdo->prepare(
             'SELECT versao_anterior, versao_nova, antes, depois, usuario_id, programa, correlacao,
                     origem, ip, sistema_operacional, equipamento, ocorrido_em
                FROM auditoria_alteracao
               WHERE contratante_id = ? AND tipo = ? AND registro_id = ?
-              ORDER BY versao_nova, ocorrido_em, id',
+              ORDER BY versao_nova, ocorrido_em, id LIMIT ? OFFSET ?',
         );
-        $consulta->execute([$contratanteId, $tipo, $registroId]);
+        $consulta->execute([$contratanteId, $tipo, $registroId, $limite, $deslocamento]);
         $linhas = $consulta->fetchAll(PDO::FETCH_ASSOC);
         foreach ($linhas as &$linha) {
             $linha['antes'] = json_decode($linha['antes'], true, flags: JSON_THROW_ON_ERROR);

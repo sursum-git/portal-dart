@@ -10,6 +10,7 @@ use OutOfBoundsException;
 use PDO;
 use PDOException;
 use Portal\Comercial\Cliente\Dominio\Cliente;
+use Portal\Comercial\Cliente\Dominio\ClienteNaoEncontrado;
 use Portal\Comercial\Cliente\Dominio\ClienteUnidade;
 use Portal\Comercial\Cliente\Dominio\ContatoCliente;
 use Portal\Comercial\Cliente\Dominio\DocumentoCliente;
@@ -30,13 +31,16 @@ use Portal\Core\Seguranca\Autorizador;
 use Portal\Core\Seguranca\ContextoAcesso;
 use Throwable;
 
-final readonly class ServicoClientes
+final class ServicoClientes
 {
+    /** @var array<string, true>|null Verificações efetivas durante uma escrita idempotente. */
+    private ?array $permissoesVerificadas = null;
+
     public function __construct(
-        private PDO $pdo,
-        private RepositorioClientesPdo $repositorio,
-        private Autorizador $autorizador,
-        private RegistradorAuditoriaPdo $auditoria,
+        private readonly PDO $pdo,
+        private readonly RepositorioClientesPdo $repositorio,
+        private readonly Autorizador $autorizador,
+        private readonly RegistradorAuditoriaPdo $auditoria,
     ) {
         if (!$this->repositorio->usaConexao($pdo) || !$this->auditoria->usaConexao($pdo)) {
             throw new InvalidArgumentException('Serviço, repositório e auditoria devem usar a mesma conexão PDO.');
@@ -99,15 +103,16 @@ final readonly class ServicoClientes
     {
         $this->exigir($contexto, 'consultar', $filtro->contratanteId, $unidadeId);
 
-        return $this->repositorio->buscar($filtro);
+        return $this->repositorio->buscar($filtro, $unidadeId);
     }
 
-    public function consultarHistorico(ContextoAcesso $contexto, string $clienteId, string $unidadeId): array
+    public function consultarHistorico(ContextoAcesso $contexto, string $clienteId, string $unidadeId,
+        ?int $limite = null, int $deslocamento = 0): array
     {
         $this->exigir($contexto, 'consultar_historico', $contexto->contratanteId, $unidadeId);
         $this->repositorio->obter($contexto->contratanteId, $clienteId);
 
-        return $this->auditoria->historico($contexto->contratanteId, 'cliente', $clienteId);
+        return $this->auditoria->historico($contexto->contratanteId, 'cliente', $clienteId, $limite, $deslocamento);
     }
 
     public function manterCatalogo(
@@ -400,7 +405,8 @@ final readonly class ServicoClientes
         $momento ??= new DateTimeImmutable();
         return $this->modificar($contexto, $clienteId, $unidadeId, $versaoEsperada, 'alterar', $metadados,
             static function (Cliente $cliente) use ($contatoId, $tipoId, $momento): void {
-                $contatos = (new ServicoContatosCliente())->definirPrincipal($cliente->contatos(), $contatoId, $tipoId, $momento);
+                $escolhido = $cliente->contato($contatoId);
+                $contatos = (new ServicoContatosCliente())->definirPrincipal($cliente->contatos(), $escolhido->id, $tipoId, $momento);
                 foreach ($contatos as $contato) {
                     $cliente->atualizarContato($contato);
                 }
@@ -440,6 +446,26 @@ final readonly class ServicoClientes
             });
     }
 
+    /** Registra inclusive as permissões condicionais de mudanças de situação. */
+    public function executarRegistrandoPermissoes(callable $escrever): array
+    {
+        $anteriores = $this->permissoesVerificadas;
+        $this->permissoesVerificadas = [];
+        try {
+            $resposta = $escrever();
+            return [$resposta, array_keys($this->permissoesVerificadas)];
+        } finally {
+            $this->permissoesVerificadas = $anteriores;
+        }
+    }
+
+    public function revalidarPermissoes(ContextoAcesso $contexto, string $unidade, array $operacoes): void
+    {
+        foreach ($operacoes as $operacao) {
+            $this->exigir($contexto, $operacao, $contexto->contratanteId, $unidade);
+        }
+    }
+
     private function exigir(ContextoAcesso $contexto, string $operacao, string $contratante, string $unidade): void
     {
         $this->autorizador->exigir($contexto, 'cliente', $operacao, $contratante, $unidade);
@@ -447,6 +473,9 @@ final readonly class ServicoClientes
         $consulta->execute([$contratante, $unidade]);
         if (!$consulta->fetchColumn()) {
             throw new AcessoNegado('Operação não autorizada.');
+        }
+        if ($this->permissoesVerificadas !== null) {
+            $this->permissoesVerificadas[$operacao] = true;
         }
     }
 
@@ -490,7 +519,7 @@ final readonly class ServicoClientes
             try {
                 $alteracao($cliente);
             } catch (OutOfBoundsException) {
-                throw new AcessoNegado('Operação não autorizada.');
+                throw new ClienteNaoEncontrado('Operação não autorizada.');
             }
             $this->salvar($cliente);
             $this->auditoria->registrar($contexto, 'cliente', $clienteId, $versaoEsperada, $cliente->versao(),
